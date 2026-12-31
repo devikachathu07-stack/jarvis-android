@@ -5,10 +5,12 @@ import android.os.Bundle
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.databinding.ActivitySettingsBinding
 import com.jarvis.assistant.service.FloatingBallService
 import com.jarvis.assistant.util.DeviceControlHelper
+import kotlinx.coroutines.launch
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -86,14 +88,46 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         binding.etGeminiApiKey.setText(prefs.geminiApiKey)
+        binding.etGeminiModel.setText(prefs.geminiModel)
         binding.btnSaveAiKey.setOnClickListener {
             val key = binding.etGeminiApiKey.text?.toString()?.trim().orEmpty()
+            val model = binding.etGeminiModel.text?.toString()?.trim()
+                .orEmpty()
+                .ifEmpty { com.jarvis.assistant.util.GeminiAiClient.DEFAULT_MODEL }
             prefs.geminiApiKey = key
+            prefs.geminiModel = model
+            binding.etGeminiModel.setText(model)
             Toast.makeText(
                 this,
-                if (key.isEmpty()) "Gemini API key cleared." else "Gemini API key saved locally!",
+                if (key.isEmpty()) "Gemini API key cleared." else "Saved key & model ($model)!",
                 Toast.LENGTH_SHORT
             ).show()
+        }
+
+        binding.btnTestAiKey.setOnClickListener {
+            val key = binding.etGeminiApiKey.text?.toString()?.trim().orEmpty()
+            val model = binding.etGeminiModel.text?.toString()?.trim()
+                .orEmpty()
+                .ifEmpty { com.jarvis.assistant.util.GeminiAiClient.DEFAULT_MODEL }
+            if (key.isEmpty()) {
+                binding.tvAiTestStatus.text = "Paste your Gemini API key first."
+                return@setOnClickListener
+            }
+            prefs.geminiApiKey = key
+            prefs.geminiModel = model
+            binding.btnTestAiKey.isEnabled = false
+            binding.tvAiTestStatus.text = "Testing $model..."
+            lifecycleScope.launch {
+                val res = com.jarvis.assistant.util.GeminiAiClient.testConnection(key, model)
+                binding.btnTestAiKey.isEnabled = true
+                res.onSuccess { reply ->
+                    binding.tvAiTestStatus.setTextColor(getColor(com.jarvis.assistant.R.color.jarvis_green))
+                    binding.tvAiTestStatus.text = "SUCCESS: $reply"
+                }.onFailure { err ->
+                    binding.tvAiTestStatus.setTextColor(getColor(com.jarvis.assistant.R.color.jarvis_amber))
+                    binding.tvAiTestStatus.text = "ERROR: ${err.message}"
+                }
+            }
         }
 
         binding.etCarBluetoothName.setText(prefs.carBluetoothName)

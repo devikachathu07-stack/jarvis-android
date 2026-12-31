@@ -109,15 +109,68 @@
                     android:textColorHint="@color/jarvis_text_dim"
                     android:textSize="13sp" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSaveAiKey"
+                <EditText
+                    android:id="@+id/etGeminiModel"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_tile_selector"
+                    android:hint="Model (default: gemini-3.5-flash-lite)"
+                    android:inputType="text"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textColor="@color/jarvis_text"
+                    android:textColorHint="@color/jarvis_text_dim"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Free-tier models: gemini-3.5-flash-lite (recommended) or gemini-helium"
+                    android:textColor="@color/jarvis_text_dim"
+                    android:textSize="10sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="SAVE AI KEY"
-                    android:textColor="@color/jarvis_bg"
-                    app:backgroundTint="@color/jarvis_cyan"
-                    app:cornerRadius="12dp" />
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSaveAiKey"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:text="SAVE AI KEY"
+                        android:textColor="@color/jarvis_bg"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/jarvis_cyan"
+                        app:cornerRadius="12dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTestAiKey"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="TEST AI KEY"
+                        android:textColor="@color/jarvis_green"
+                        android:textSize="11sp"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="@color/jarvis_green" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvAiTestStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text=""
+                    android:textColor="@color/jarvis_text_dim"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <!-- Driving Mode Car Bluetooth Card -->

@@ -52,6 +52,14 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString(KEY_GEMINI_API_KEY, "") ?: ""
         set(value) = prefs.edit().putString(KEY_GEMINI_API_KEY, value.trim()).apply()
 
+    var geminiModel: String
+        get() = prefs.getString(KEY_GEMINI_MODEL, com.jarvis.assistant.util.GeminiAiClient.DEFAULT_MODEL)
+            ?: com.jarvis.assistant.util.GeminiAiClient.DEFAULT_MODEL
+        set(value) = prefs.edit().putString(
+            KEY_GEMINI_MODEL,
+            value.trim().ifEmpty { com.jarvis.assistant.util.GeminiAiClient.DEFAULT_MODEL }
+        ).apply()
+
     var carBluetoothName: String
         get() = prefs.getString(KEY_CAR_BT_NAME, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CAR_BT_NAME, value.trim()).apply()
@@ -126,6 +134,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_MEDIA_GUARD = "media_guard_enabled"
         private const val KEY_AI_BRAIN_ENABLED = "ai_brain_enabled"
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+        private const val KEY_GEMINI_MODEL = "gemini_model"
         private const val KEY_CAR_BT_NAME = "car_bt_name"
         private const val KEY_DRIVING_MODE_ACTIVE = "driving_mode_active"
         private const val KEY_EMERGENCY_CONTACT = "emergency_contact"

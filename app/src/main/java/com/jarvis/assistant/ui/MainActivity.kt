@@ -107,7 +107,9 @@ class MainActivity : AppCompatActivity() {
                 binding.tvCommandOutput.text = "You: \"$raw\"\nJarvis: Thinking..."
                 lifecycleScope.launch {
                     val res = com.jarvis.assistant.util.GeminiAiClient.ask(
-                        JarvisApp.instance.prefs.geminiApiKey, raw
+                        JarvisApp.instance.prefs.geminiApiKey,
+                        raw,
+                        JarvisApp.instance.prefs.geminiModel
                     )
                     val reply = res.getOrElse { it.message ?: "AI error." }
                     JarvisApp.instance.prefs.lastCommand = raw

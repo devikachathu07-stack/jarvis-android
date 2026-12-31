@@ -973,7 +973,7 @@ class FloatingBallService : Service(), VoiceCallback {
         showHud("Jarvis is thinking...", active = true)
 
         serviceScope.launch {
-            val result = GeminiAiClient.ask(prefs.geminiApiKey, question)
+            val result = GeminiAiClient.ask(prefs.geminiApiKey, question, prefs.geminiModel)
             aiBusy = false
             val reply = result.getOrElse { err ->
                 err.message ?: "Could not reach AI brain right now."
@@ -981,9 +981,16 @@ class FloatingBallService : Service(), VoiceCallback {
             prefs.lastResponse = reply
             panelStatusText?.text = reply
             showHud(reply, active = false)
-            hideHud(delayMs = 4000L)
+            hideHud(delayMs = 4500L)
             speakThenResume(reply, delayAfterMs = 400L)
         }
+    }
+
+    private fun isLikelyQuestion(raw: String): Boolean {
+        val lower = raw.lowercase().trim()
+        if (lower.split(Regex("\\s+")).size < 3) return false
+        return Regex("^(what is|what's|whats|what are|who is|who was|where is|when is|why is|why do|how do|how does|how to|how many|can you|could you|explain|tell me about|write a|define)\\b")
+            .containsMatchIn(lower)
     }
 
     // VoiceCallback
@@ -1059,7 +1066,8 @@ class FloatingBallService : Service(), VoiceCallback {
 
         // In continuous background listening, NEVER interrupt room chatter / TV with "I didn't recognize"
         if (command is VoiceCommand.Unknown) {
-            if (!mediaPlaying && (wasManual || addressed)) {
+            val shouldAskAi = wasManual || addressed || (!mediaPlaying && isLikelyQuestion(text))
+            if (shouldAskAi && prefs.aiBrainEnabled && prefs.geminiApiKey.isNotBlank()) {
                 prefs.lastCommand = text
                 panelTranscriptText?.text = "\"$text\""
                 askGeminiAndRespond(text, fromManualMic = wasManual)
