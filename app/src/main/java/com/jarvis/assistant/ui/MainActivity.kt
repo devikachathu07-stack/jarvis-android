@@ -100,6 +100,23 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val cmd = CommandProcessor.parse(raw)
+            if (cmd is com.jarvis.assistant.commands.VoiceCommand.Unknown &&
+                JarvisApp.instance.prefs.aiBrainEnabled &&
+                JarvisApp.instance.prefs.geminiApiKey.isNotBlank()
+            ) {
+                binding.tvCommandOutput.text = "You: \"$raw\"\nJarvis: Thinking..."
+                lifecycleScope.launch {
+                    val res = com.jarvis.assistant.util.GeminiAiClient.ask(
+                        JarvisApp.instance.prefs.geminiApiKey, raw
+                    )
+                    val reply = res.getOrElse { it.message ?: "AI error." }
+                    JarvisApp.instance.prefs.lastCommand = raw
+                    JarvisApp.instance.prefs.lastResponse = reply
+                    binding.tvCommandOutput.text = "You: \"$raw\"\nJarvis: $reply"
+                    JarvisApp.instance.tts.speak(reply)
+                }
+                return@setOnClickListener
+            }
             val result = executor.execute(cmd)
             JarvisApp.instance.prefs.lastCommand = raw
             JarvisApp.instance.prefs.lastResponse = result.message
@@ -182,6 +199,9 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             list.add(Manifest.permission.POST_NOTIFICATIONS)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            list.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
         runtimePermissionLauncher.launch(list.toTypedArray())
     }
 
@@ -196,7 +216,11 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED
         } else true
-        return mic && contacts && call && notif
+        val bt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) ==
+                PackageManager.PERMISSION_GRANTED
+        } else true
+        return mic && contacts && call && notif && bt
     }
 
     private fun updateStatusCards() {

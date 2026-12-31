@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -42,8 +43,14 @@ import com.jarvis.assistant.commands.SystemAction
 import com.jarvis.assistant.commands.VoiceCommand
 import com.jarvis.assistant.data.PreferencesManager
 import com.jarvis.assistant.ui.MainActivity
+import com.jarvis.assistant.util.GeminiAiClient
 import com.jarvis.assistant.voice.OfflineVoiceManager
 import com.jarvis.assistant.voice.VoiceCallback
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 class FloatingBallService : Service(), VoiceCallback {
@@ -60,6 +67,7 @@ class FloatingBallService : Service(), VoiceCallback {
     private lateinit var executor: CommandExecutor
 
     private val handler = Handler(Looper.getMainLooper())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @Volatile
     var currentMode: AssistantMode = AssistantMode.ACTIVE
@@ -68,6 +76,8 @@ class FloatingBallService : Service(), VoiceCallback {
     private var isStopping = false
     private var consecutiveErrors = 0
     private var lastWakeHandledAt = 0L
+    private var manualMicTrigger = false
+    private var aiBusy = false
 
     private var ballView: View? = null
     private var ballParams: WindowManager.LayoutParams? = null
@@ -163,6 +173,7 @@ class FloatingBallService : Service(), VoiceCallback {
         isStopping = true
         if (instance === this) instance = null
         prefs.ballRunning = false
+        serviceScope.cancel()
         cancelScheduledListening()
         longPressRunnable?.let { handler.removeCallbacks(it) }
         hideHudRunnable?.let { handler.removeCallbacks(it) }
@@ -199,13 +210,14 @@ class FloatingBallService : Service(), VoiceCallback {
         cancelScheduledListening()
         val r = Runnable {
             if (isStopping) return@Runnable
-            if (JarvisApp.instance.tts.isSpeakingNow) {
-                // Wait briefly until Jarvis finishes speaking to avoid self-triggering
-                scheduleNextListen(delayMs = 350L)
+            if (JarvisApp.instance.tts.isSpeakingNow || aiBusy) {
+                // Wait briefly until Jarvis finishes speaking/thinking to avoid self-triggering
+                scheduleNextListen(delayMs = 450L)
                 return@Runnable
             }
             if (!voiceManager.isListening) {
-                val passive = (currentMode != AssistantMode.ACTIVE)
+                manualMicTrigger = false
+                val passive = (currentMode != AssistantMode.ACTIVE) || isMediaPlaying()
                 voiceManager.startListening(continuousPassive = passive)
             }
         }
@@ -747,6 +759,7 @@ class FloatingBallService : Service(), VoiceCallback {
     fun triggerVoiceListening() {
         cancelScheduledListening()
         JarvisApp.instance.tts.stop()
+        manualMicTrigger = true
         if (currentMode != AssistantMode.ACTIVE) {
             currentMode = AssistantMode.ACTIVE
             if (ballView == null && Settings.canDrawOverlays(this)) showBall()
@@ -887,11 +900,81 @@ class FloatingBallService : Service(), VoiceCallback {
         }
     }
 
+    private fun isMediaPlaying(): Boolean {
+        if (!prefs.mediaGuardEnabled) return false
+        return try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.isMusicActive
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isAddressedToJarvis(raw: String): Boolean {
+        val lower = raw.lowercase().trim()
+        return Regex("^(?:hey|ok|okay|hi|hello)?\\s*jarvis[,\\s]+").containsMatchIn(lower)
+    }
+
+    private fun isAllowedDuringMedia(command: VoiceCommand): Boolean {
+        return when (command) {
+            is VoiceCommand.Media,
+            VoiceCommand.VolumeUp,
+            VoiceCommand.VolumeDown,
+            is VoiceCommand.SetVolumePercent,
+            is VoiceCommand.SetMute,
+            VoiceCommand.GoSleep,
+            VoiceCommand.WakeUp,
+            VoiceCommand.HideBall,
+            VoiceCommand.ClosePanel,
+            VoiceCommand.DrivingModeOn,
+            VoiceCommand.DrivingModeOff -> true
+            else -> false
+        }
+    }
+
+    private fun askGeminiAndRespond(question: String, fromManualMic: Boolean) {
+        if (!prefs.aiBrainEnabled || prefs.geminiApiKey.isBlank()) {
+            if (fromManualMic) {
+                val msg = "Add your Gemini API key in Settings for AI questions."
+                panelStatusText?.text = msg
+                showHud(msg, active = false)
+                hideHud(delayMs = 2800L)
+                speakThenResume(msg, delayAfterMs = 450L)
+            } else if (prefs.alwaysListenEnabled) {
+                scheduleNextListen(delayMs = 700L)
+            }
+            return
+        }
+
+        aiBusy = true
+        cancelScheduledListening()
+        voiceManager.stopListening()
+        panelStatusText?.text = "Thinking..."
+        showHud("Jarvis is thinking...", active = true)
+
+        serviceScope.launch {
+            val result = GeminiAiClient.ask(prefs.geminiApiKey, question)
+            aiBusy = false
+            val reply = result.getOrElse { err ->
+                err.message ?: "Could not reach AI brain right now."
+            }
+            prefs.lastResponse = reply
+            panelStatusText?.text = reply
+            showHud(reply, active = false)
+            hideHud(delayMs = 4000L)
+            speakThenResume(reply, delayAfterMs = 400L)
+        }
+    }
+
     // VoiceCallback
     override fun onListeningStarted() {
         setBallVisualForMode()
         if (currentMode == AssistantMode.ACTIVE) {
-            panelStatusText?.text = "Listening continuously (Offline)..."
+            panelStatusText?.text = if (isMediaPlaying()) {
+                "Media Guard ON • Say \"stop video\" or \"Jarvis ...\""
+            } else {
+                "Listening continuously (Offline)..."
+            }
         }
     }
 
@@ -905,15 +988,20 @@ class FloatingBallService : Service(), VoiceCallback {
             }
             return
         }
-        panelTranscriptText?.text = "\"$text\""
-        // Show HUD only for meaningful active speech while open/listening
-        if (text.length >= 2) {
-            showHud(text, active = true)
+
+        val mediaPlaying = isMediaPlaying()
+        if (!mediaPlaying || manualMicTrigger || isAddressedToJarvis(text)) {
+            panelTranscriptText?.text = "\"$text\""
+            if (text.length >= 2) {
+                showHud(text, active = true)
+            }
         }
     }
 
     override fun onFinalResult(text: String) {
         consecutiveErrors = 0
+        val wasManual = manualMicTrigger
+        manualMicTrigger = false
         setBallVisualForMode()
 
         // When SLEEPING or HIDDEN_STANDBY, ONLY respond to "wake up"!
@@ -922,13 +1010,16 @@ class FloatingBallService : Service(), VoiceCallback {
                 vibrateTick()
                 wakeUpFromAnyState(announce = true)
             } else if (prefs.alwaysListenEnabled) {
-                scheduleNextListen(delayMs = 550L)
+                scheduleNextListen(delayMs = if (isMediaPlaying()) 1200L else 600L)
             }
             return
         }
 
-        // Fast-path sleep phrase
-        if (isSleepPhrase(text)) {
+        val mediaPlaying = isMediaPlaying()
+        val addressed = isAddressedToJarvis(text)
+
+        // Fast-path sleep phrase (ignore random video dialogue saying "sleep" unless addressed/explicit)
+        if (isSleepPhrase(text) && (!mediaPlaying || wasManual || addressed)) {
             prefs.lastCommand = text
             prefs.lastResponse = "Going to sleep. Tap the bubble or say wake up."
             vibrateTick()
@@ -936,30 +1027,58 @@ class FloatingBallService : Service(), VoiceCallback {
             return
         }
 
+        val command = CommandProcessor.parse(text)
+
+        // Smart Media Guard: when YouTube/video is playing, silently ignore random audio!
+        if (mediaPlaying && !wasManual && !addressed && !isAllowedDuringMedia(command)) {
+            if (prefs.alwaysListenEnabled) {
+                scheduleNextListen(delayMs = 1200L)
+            }
+            return
+        }
+
+        // In continuous background listening, NEVER interrupt room chatter / TV with "I didn't recognize"
+        if (command is VoiceCommand.Unknown) {
+            if (!mediaPlaying && (wasManual || addressed)) {
+                prefs.lastCommand = text
+                panelTranscriptText?.text = "\"$text\""
+                askGeminiAndRespond(text, fromManualMic = wasManual)
+                return
+            }
+            if (wasManual) {
+                val msg = "I didn't recognize: $text"
+                prefs.lastResponse = msg
+                panelStatusText?.text = msg
+                showHud(msg, active = false)
+                hideHud(delayMs = 2400L)
+                speakThenResume(msg, delayAfterMs = 400L)
+            } else if (prefs.alwaysListenEnabled) {
+                scheduleNextListen(delayMs = if (mediaPlaying) 1200L else 700L)
+            }
+            return
+        }
+
         prefs.lastCommand = text
         panelTranscriptText?.text = "\"$text\""
 
-        val command = CommandProcessor.parse(text)
         val result = executor.execute(command)
         prefs.lastResponse = result.message
 
         panelStatusText?.text = result.message
         showHud(result.message, active = false)
-        hideHud(delayMs = 2400L)
+        hideHud(delayMs = if (command is VoiceCommand.Media) 1400L else 2400L)
 
         if (result.closePanel) {
             hidePanel()
         }
 
-        if (command is VoiceCommand.GoSleep) {
-            // Handled via onGoSleep callback
+        val nextDelay = if (isMediaPlaying()) 1200L else 350L
+        if (command is VoiceCommand.GoSleep || command is VoiceCommand.HideBall) {
             speakThenResume(result.message, delayAfterMs = 500L)
-        } else if (command is VoiceCommand.HideBall) {
-            speakThenResume(result.message, delayAfterMs = 500L)
-        } else if (result.speak) {
-            speakThenResume(result.message, delayAfterMs = 350L)
+        } else if (result.speak && !(mediaPlaying && command is VoiceCommand.Media)) {
+            speakThenResume(result.message, delayAfterMs = nextDelay)
         } else if (prefs.alwaysListenEnabled) {
-            scheduleNextListen(delayMs = 350L)
+            scheduleNextListen(delayMs = nextDelay)
         }
     }
 
@@ -990,23 +1109,24 @@ class FloatingBallService : Service(), VoiceCallback {
             return
         }
 
+        val mediaBoost = if (isMediaPlaying()) 650L else 0L
         // Silent smart backoff for always-on continuous listening
         val delay = when (errorCode) {
             SpeechRecognizer.ERROR_NO_MATCH,
             SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 consecutiveErrors = 0
-                if (currentMode == AssistantMode.ACTIVE) 550L else 700L
+                (if (currentMode == AssistantMode.ACTIVE) 600L else 800L) + mediaBoost
             }
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
                 consecutiveErrors = (consecutiveErrors + 1).coerceAtMost(5)
-                1000L + (consecutiveErrors * 300L)
+                1100L + (consecutiveErrors * 300L) + mediaBoost
             }
             else -> {
                 consecutiveErrors = (consecutiveErrors + 1).coerceAtMost(5)
-                if (currentMode == AssistantMode.ACTIVE && consecutiveErrors == 1) {
+                if (currentMode == AssistantMode.ACTIVE && consecutiveErrors == 1 && !isMediaPlaying()) {
                     panelStatusText?.text = message
                 }
-                1500L + (consecutiveErrors * 500L)
+                1600L + (consecutiveErrors * 500L) + mediaBoost
             }
         }
         scheduleNextListen(delayMs = delay)

@@ -17,6 +17,9 @@ enum class SystemAction {
 
 enum class MediaAction {
     PLAY_PAUSE,
+    PLAY,
+    PAUSE,
+    STOP,
     NEXT,
     PREVIOUS
 }
@@ -77,6 +80,8 @@ sealed class VoiceCommand {
     object HideBall : VoiceCommand()
     object GoSleep : VoiceCommand()
     object WakeUp : VoiceCommand()
+    object DrivingModeOn : VoiceCommand()
+    object DrivingModeOff : VoiceCommand()
     object Identity : VoiceCommand()
     object Help : VoiceCommand()
 

@@ -40,6 +40,26 @@ class PreferencesManager(context: Context) {
         get() = prefs.getBoolean(KEY_ALWAYS_LISTEN, true)
         set(value) = prefs.edit().putBoolean(KEY_ALWAYS_LISTEN, value).apply()
 
+    var mediaGuardEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MEDIA_GUARD, true)
+        set(value) = prefs.edit().putBoolean(KEY_MEDIA_GUARD, value).apply()
+
+    var aiBrainEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AI_BRAIN_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_AI_BRAIN_ENABLED, value).apply()
+
+    var geminiApiKey: String
+        get() = prefs.getString(KEY_GEMINI_API_KEY, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_GEMINI_API_KEY, value.trim()).apply()
+
+    var carBluetoothName: String
+        get() = prefs.getString(KEY_CAR_BT_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CAR_BT_NAME, value.trim()).apply()
+
+    var drivingModeActive: Boolean
+        get() = prefs.getBoolean(KEY_DRIVING_MODE_ACTIVE, false)
+        set(value) = prefs.edit().putBoolean(KEY_DRIVING_MODE_ACTIVE, value).apply()
+
     var ballX: Int
         get() = prefs.getInt(KEY_BALL_X, -1)
         set(value) = prefs.edit().putInt(KEY_BALL_X, value).apply()
@@ -87,6 +107,11 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUTO_START_BOOT = "auto_start_boot"
         private const val KEY_PREFER_OFFLINE = "prefer_offline"
         private const val KEY_ALWAYS_LISTEN = "always_listen"
+        private const val KEY_MEDIA_GUARD = "media_guard_enabled"
+        private const val KEY_AI_BRAIN_ENABLED = "ai_brain_enabled"
+        private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+        private const val KEY_CAR_BT_NAME = "car_bt_name"
+        private const val KEY_DRIVING_MODE_ACTIVE = "driving_mode_active"
         private const val KEY_BALL_X = "ball_x"
         private const val KEY_BALL_Y = "ball_y"
         private const val KEY_BALL_RUNNING = "ball_running"

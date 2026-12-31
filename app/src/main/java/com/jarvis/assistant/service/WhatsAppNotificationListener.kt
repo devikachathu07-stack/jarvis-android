@@ -59,6 +59,15 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 isGroup = isGroup
             )
         )
+
+        // Hands-free auto-read while Driving Mode is active
+        try {
+            val app = com.jarvis.assistant.JarvisApp.instance
+            if (app.prefs.drivingModeActive && app.prefs.ttsEnabled) {
+                app.tts.speak("WhatsApp from $cleanSender: $cleanText", flush = false)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     companion object {

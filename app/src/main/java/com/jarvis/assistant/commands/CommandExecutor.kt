@@ -134,16 +134,23 @@ class CommandExecutor(
             is VoiceCommand.Media -> {
                 val key = when (command.action) {
                     MediaAction.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                    MediaAction.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
+                    MediaAction.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                    MediaAction.STOP -> KeyEvent.KEYCODE_MEDIA_STOP
                     MediaAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
                     MediaAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
                 }
                 DeviceControlHelper.sendMediaKey(context, key)
                 val label = when (command.action) {
                     MediaAction.PLAY_PAUSE -> "Toggling playback."
+                    MediaAction.PLAY -> "Resuming playback."
+                    MediaAction.PAUSE -> "Video paused."
+                    MediaAction.STOP -> "Video stopped."
                     MediaAction.NEXT -> "Skipping to next."
                     MediaAction.PREVIOUS -> "Going to previous."
                 }
-                CommandResult(true, label)
+                // Keep playback commands silent when pausing/resuming so TTS never talks over videos
+                CommandResult(true, label, speak = false)
             }
 
             is VoiceCommand.OpenApp -> {
@@ -170,6 +177,14 @@ class CommandExecutor(
             VoiceCommand.WakeUp -> {
                 onWakeUp?.invoke()
                 CommandResult(true, "I am awake and listening.")
+            }
+            VoiceCommand.DrivingModeOn -> {
+                val msg = com.jarvis.assistant.util.DrivingModeHelper.activateDrivingMode(context, prefs)
+                CommandResult(true, msg, closePanel = true)
+            }
+            VoiceCommand.DrivingModeOff -> {
+                val msg = com.jarvis.assistant.util.DrivingModeHelper.deactivateDrivingMode(prefs)
+                CommandResult(true, msg)
             }
             VoiceCommand.Identity -> CommandResult(
                 true,

@@ -10,9 +10,12 @@
   - System navigation: Back, Home, Recents, Notifications, Quick Settings, Lock Screen, Screenshot, Power Menu
   - 4-Way Screen Swipe pad (Up / Down / Left / Right)
   - Device toggles: Flashlight, Volume +/-, Mute, Brightness +/-, Wi-Fi panel, Bluetooth settings
-- **Always-On Offline English Voice Engine (v1.1.0)**
+- **Always-On Offline English Voice Engine + Media Guard (v1.2.0)**
   - Automatically listens continuously as soon as Jarvis is started — **no long-press required**
   - Uses Android's `SpeechRecognizer` with `EXTRA_PREFER_OFFLINE` + echo-free offline English `TextToSpeech`
+  - **Smart Media Guard**: detects active YouTube/video playback (`AudioManager.isMusicActive`), silently ignores random video dialogue so videos are never interrupted, and still instantly handles **`"stop video"`**, **`"pause video"`**, **`"resume video"`**, **`"next video"`**, volume, sleep/wake, or any **`"Jarvis ..."`** command
+  - **Hybrid AI Brain (0 MB extra RAM)**: optional online Gemini API key stored locally on your phone only for answering general questions smoothly even on **4GB RAM** phones
+  - **Driving Mode**: say **`"driving mode"`** to raise media volume to 95%, enable hands-free WhatsApp incoming message auto-read, connect to your paired car Bluetooth (auto-detected or configured in Settings), and open Google Maps
   - Say **`"go sleep"`** to pause command execution (bubble dims with an amber ring)
   - **Tap the sleeping bubble** or say **`"wake up"`** anytime (even if the bubble is hidden in standby!) to bring the bubble onto screen and resume listening
   - Built-in text command simulator inside the app for instant testing

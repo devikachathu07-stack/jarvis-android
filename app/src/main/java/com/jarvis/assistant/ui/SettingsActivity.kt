@@ -75,6 +75,38 @@ class SettingsActivity : AppCompatActivity() {
             notifyServiceRefresh()
         }
 
+        binding.switchMediaGuard.isChecked = prefs.mediaGuardEnabled
+        binding.switchMediaGuard.setOnCheckedChangeListener { _, checked ->
+            prefs.mediaGuardEnabled = checked
+        }
+
+        binding.switchAiBrain.isChecked = prefs.aiBrainEnabled
+        binding.switchAiBrain.setOnCheckedChangeListener { _, checked ->
+            prefs.aiBrainEnabled = checked
+        }
+
+        binding.etGeminiApiKey.setText(prefs.geminiApiKey)
+        binding.btnSaveAiKey.setOnClickListener {
+            val key = binding.etGeminiApiKey.text?.toString()?.trim().orEmpty()
+            prefs.geminiApiKey = key
+            Toast.makeText(
+                this,
+                if (key.isEmpty()) "Gemini API key cleared." else "Gemini API key saved locally!",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        binding.etCarBluetoothName.setText(prefs.carBluetoothName)
+        binding.btnSaveCarBt.setOnClickListener {
+            val carName = binding.etCarBluetoothName.text?.toString()?.trim().orEmpty()
+            prefs.carBluetoothName = carName
+            Toast.makeText(
+                this,
+                if (carName.isEmpty()) "Car Bluetooth set to auto-detect." else "Saved car BT: $carName",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
         binding.switchAutoSendWa.isChecked = prefs.autoSendWhatsApp
         binding.switchAutoSendWa.setOnCheckedChangeListener { _, checked ->
             prefs.autoSendWhatsApp = checked

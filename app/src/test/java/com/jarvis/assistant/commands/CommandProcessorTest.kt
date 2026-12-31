@@ -115,6 +115,18 @@ class CommandProcessorTest {
         assertEquals(VoiceCommand.WakeUp, CommandProcessor.parse("wake up"))
         assertEquals(VoiceCommand.WakeUp, CommandProcessor.parse("hey jarvis wake up"))
         assertEquals(VoiceCommand.WakeUp, CommandProcessor.parse("show ball"))
-        assertEquals(VoiceCommand.Media(MediaAction.PLAY_PAUSE), CommandProcessor.parse("pause"))
+        assertEquals(VoiceCommand.Media(MediaAction.PAUSE), CommandProcessor.parse("pause"))
+    }
+
+    @Test
+    fun testMediaAndDrivingCommands() {
+        assertEquals(VoiceCommand.Media(MediaAction.PAUSE), CommandProcessor.parse("stop video"))
+        assertEquals(VoiceCommand.Media(MediaAction.PAUSE), CommandProcessor.parse("pause video"))
+        assertEquals(VoiceCommand.Media(MediaAction.PAUSE), CommandProcessor.parse("post video"))
+        assertEquals(VoiceCommand.Media(MediaAction.PLAY), CommandProcessor.parse("resume video"))
+        assertEquals(VoiceCommand.Call("mom"), CommandProcessor.parse("hey jarvis call mom"))
+        assertEquals(VoiceCommand.DrivingModeOn, CommandProcessor.parse("driving mode"))
+        assertEquals(VoiceCommand.DrivingModeOn, CommandProcessor.parse("start driving mode"))
+        assertEquals(VoiceCommand.DrivingModeOff, CommandProcessor.parse("exit driving mode"))
     }
 }

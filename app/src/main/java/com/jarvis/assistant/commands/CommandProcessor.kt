@@ -15,14 +15,18 @@ object CommandProcessor {
 
     fun parse(rawInput: String): VoiceCommand {
         val original = rawInput.trim()
-        val text = normalize(original)
-        if (text.isEmpty()) return VoiceCommand.Unknown(original)
+        val rawNorm = normalize(original)
+        if (rawNorm.isEmpty()) return VoiceCommand.Unknown(original)
+
+        // Allow addressing Jarvis directly before any command ("Hey Jarvis call mom")
+        val withoutWake = rawNorm.replace(Regex("^(?:hey|ok|okay|hi|hello)?\\s*jarvis[,\\s]+"), "").trim()
+        val text = if (withoutWake.isNotEmpty() && withoutWake != rawNorm) withoutWake else rawNorm
 
         // 1. Help & Ball control
         if (text in listOf("help", "what can you do", "commands", "show commands")) {
             return VoiceCommand.Help
         }
-        if (text in listOf("who are you", "what is your name", "whats your name", "jarvis", "hey jarvis", "hi jarvis", "hello jarvis", "hello", "hi")) {
+        if (rawNorm in listOf("who are you", "what is your name", "whats your name", "jarvis", "hey jarvis", "hi jarvis", "hello jarvis", "hello", "hi")) {
             return VoiceCommand.Identity
         }
         if (text in listOf("close menu", "hide menu", "close panel", "hide panel", "dismiss")) {
@@ -40,6 +44,12 @@ object CommandProcessor {
             text == "wake"
         ) {
             return VoiceCommand.WakeUp
+        }
+        if (Regex("\\b(exit driving mode|stop driving mode|turn off driving mode|disable driving mode|end driving mode|driving mode off)\\b").containsMatchIn(text)) {
+            return VoiceCommand.DrivingModeOff
+        }
+        if (Regex("\\b(driving mode|drive mode|car mode|start driving|enable driving mode|turn on driving mode)\\b").containsMatchIn(text)) {
+            return VoiceCommand.DrivingModeOn
         }
 
         // 2. Time & Date
@@ -170,9 +180,15 @@ object CommandProcessor {
                 return VoiceCommand.OpenSettings
         }
 
-        // 15. Media Controls
+        // 15. Media Controls (placed before generic open/play so "stop video" / "pause video" always win)
         when {
-            text in listOf("pause", "pause video", "pause music", "resume", "resume video", "play pause") ->
+            Regex("\\b(stop video|stop the video|stop playing|stop playback|stop music|stop song|stop media|pause video|pause the video|pause music|pause song|pause playback|pause media|post video|pose video|hold video)\\b").containsMatchIn(text) ||
+                text in listOf("pause", "stop") ->
+                return VoiceCommand.Media(MediaAction.PAUSE)
+            Regex("\\b(resume video|resume the video|resume music|resume playback|continue video|continue playing|unpause video|unpause|play again|start video)\\b").containsMatchIn(text) ||
+                text in listOf("resume", "continue") ->
+                return VoiceCommand.Media(MediaAction.PLAY)
+            text in listOf("play pause", "toggle playback", "play or pause") ->
                 return VoiceCommand.Media(MediaAction.PLAY_PAUSE)
             text in listOf("next song", "next track", "next video", "skip", "skip video") ->
                 return VoiceCommand.Media(MediaAction.NEXT)
