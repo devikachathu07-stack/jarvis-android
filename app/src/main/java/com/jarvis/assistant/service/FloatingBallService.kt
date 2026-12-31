@@ -1,12 +1,16 @@
 package com.jarvis.assistant.service
 
+import android.Manifest
 import android.animation.ValueAnimator
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -16,6 +20,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.speech.SpeechRecognizer
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -27,6 +32,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
 import com.jarvis.assistant.commands.CommandExecutor
@@ -42,12 +48,26 @@ import kotlin.math.abs
 
 class FloatingBallService : Service(), VoiceCallback {
 
+    enum class AssistantMode {
+        ACTIVE,
+        SLEEPING,
+        HIDDEN_STANDBY
+    }
+
     private lateinit var windowManager: WindowManager
     private lateinit var prefs: PreferencesManager
     private lateinit var voiceManager: OfflineVoiceManager
     private lateinit var executor: CommandExecutor
 
     private val handler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    var currentMode: AssistantMode = AssistantMode.ACTIVE
+        private set
+
+    private var isStopping = false
+    private var consecutiveErrors = 0
+    private var lastWakeHandledAt = 0L
 
     private var ballView: View? = null
     private var ballParams: WindowManager.LayoutParams? = null
@@ -67,6 +87,8 @@ class FloatingBallService : Service(), VoiceCallback {
     private var lastTapTime = 0L
     private var longPressRunnable: Runnable? = null
     private var hideHudRunnable: Runnable? = null
+    private var restartListenRunnable: Runnable? = null
+    private var ttsFallbackRunnable: Runnable? = null
     private var pulseAnimator: ValueAnimator? = null
 
     override fun onCreate() {
@@ -78,14 +100,21 @@ class FloatingBallService : Service(), VoiceCallback {
         executor = CommandExecutor(
             context = this,
             prefs = prefs,
-            onHideBall = { stopSelf() },
-            onClosePanel = { hidePanel() }
+            onHideBall = { enterHiddenStandby(announce = false) },
+            onClosePanel = { hidePanel() },
+            onGoSleep = { enterSleepMode(announce = false) },
+            onWakeUp = { wakeUpFromAnyState(announce = false) }
         )
 
         startAsForeground()
         if (Settings.canDrawOverlays(this)) {
+            currentMode = AssistantMode.ACTIVE
             showBall()
             prefs.ballRunning = true
+            updateNotification()
+            if (prefs.alwaysListenEnabled && hasMicPermission()) {
+                scheduleNextListen(delayMs = 450L)
+            }
         } else {
             stopSelf()
         }
@@ -94,16 +123,34 @@ class FloatingBallService : Service(), VoiceCallback {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                isStopping = true
+                cancelScheduledListening()
+                voiceManager.destroy()
                 stopSelf()
                 return START_NOT_STICKY
             }
-            ACTION_LISTEN -> {
-                triggerVoiceListening()
+            ACTION_LISTEN, ACTION_WAKE -> {
+                wakeUpFromAnyState(announce = true)
+            }
+            ACTION_SLEEP -> {
+                enterSleepMode(announce = true)
+            }
+            ACTION_HIDE_BALL -> {
+                enterHiddenStandby(announce = true)
             }
             ACTION_REFRESH -> {
                 applyBallAppearance()
+                if (prefs.alwaysListenEnabled && hasMicPermission()) {
+                    scheduleNextListen(delayMs = 300L)
+                } else {
+                    cancelScheduledListening()
+                    voiceManager.stopListening()
+                    setBallVisualForMode()
+                }
+                updateNotification()
             }
             ACTION_TOGGLE_PANEL -> {
+                if (currentMode == AssistantMode.HIDDEN_STANDBY) showBall()
                 if (isPanelOpen) hidePanel() else showPanel()
             }
         }
@@ -113,8 +160,10 @@ class FloatingBallService : Service(), VoiceCallback {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isStopping = true
         if (instance === this) instance = null
         prefs.ballRunning = false
+        cancelScheduledListening()
         longPressRunnable?.let { handler.removeCallbacks(it) }
         hideHudRunnable?.let { handler.removeCallbacks(it) }
         pulseAnimator?.cancel()
@@ -128,18 +177,161 @@ class FloatingBallService : Service(), VoiceCallback {
         super.onDestroy()
     }
 
-    private fun startAsForeground() {
+    private fun hasMicPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun cancelScheduledListening() {
+        restartListenRunnable?.let { handler.removeCallbacks(it) }
+        ttsFallbackRunnable?.let { handler.removeCallbacks(it) }
+        restartListenRunnable = null
+        ttsFallbackRunnable = null
+    }
+
+    private fun scheduleNextListen(delayMs: Long) {
+        if (isStopping) return
+        if (!prefs.alwaysListenEnabled && currentMode != AssistantMode.ACTIVE) return
+        if (!hasMicPermission()) return
+
+        cancelScheduledListening()
+        val r = Runnable {
+            if (isStopping) return@Runnable
+            if (JarvisApp.instance.tts.isSpeakingNow) {
+                // Wait briefly until Jarvis finishes speaking to avoid self-triggering
+                scheduleNextListen(delayMs = 350L)
+                return@Runnable
+            }
+            if (!voiceManager.isListening) {
+                val passive = (currentMode != AssistantMode.ACTIVE)
+                voiceManager.startListening(continuousPassive = passive)
+            }
+        }
+        restartListenRunnable = r
+        handler.postDelayed(r, delayMs)
+    }
+
+    private fun speakThenResume(text: String, delayAfterMs: Long = 350L) {
+        cancelScheduledListening()
+        voiceManager.stopListening()
+
+        if (!prefs.ttsEnabled || text.isBlank()) {
+            if (prefs.alwaysListenEnabled) scheduleNextListen(delayAfterMs)
+            return
+        }
+
+        val fallback = Runnable {
+            if (!isStopping && prefs.alwaysListenEnabled) {
+                scheduleNextListen(delayAfterMs)
+            }
+        }
+        ttsFallbackRunnable = fallback
+        // Safety timeout in case TTS utterance callback never arrives
+        handler.postDelayed(fallback, 7000L)
+
+        JarvisApp.instance.tts.speak(text, flush = true) {
+            ttsFallbackRunnable?.let { handler.removeCallbacks(it) }
+            ttsFallbackRunnable = null
+            if (!isStopping && prefs.alwaysListenEnabled) {
+                scheduleNextListen(delayAfterMs)
+            }
+        }
+    }
+
+    fun wakeUpFromAnyState(announce: Boolean) {
+        val now = System.currentTimeMillis()
+        if (currentMode == AssistantMode.ACTIVE && (now - lastWakeHandledAt) < 1500L) {
+            return
+        }
+        lastWakeHandledAt = now
+
+        val wasAsleepOrHidden = (currentMode != AssistantMode.ACTIVE)
+        currentMode = AssistantMode.ACTIVE
+        consecutiveErrors = 0
+
+        if (ballView == null && Settings.canDrawOverlays(this)) {
+            showBall()
+        }
+        setBallVisualForMode()
+        updateNotification()
+
+        val msg = "I am awake and listening."
+        panelStatusText?.text = msg
+        showHud(msg, active = true)
+        hideHud(delayMs = 2000L)
+
+        if (announce && wasAsleepOrHidden) {
+            speakThenResume(msg, delayAfterMs = 280L)
+        } else if (announce) {
+            speakThenResume("Listening.", delayAfterMs = 250L)
+        } else if (prefs.alwaysListenEnabled) {
+            scheduleNextListen(delayMs = 350L)
+        }
+    }
+
+    fun enterSleepMode(announce: Boolean) {
+        currentMode = AssistantMode.SLEEPING
+        consecutiveErrors = 0
+        hidePanel()
+        if (ballView == null && Settings.canDrawOverlays(this)) {
+            showBall()
+        }
+        setBallVisualForMode()
+        updateNotification()
+
+        val msg = "Sleeping. Tap the bubble or say wake up."
+        showHud(msg, active = false)
+        hideHud(delayMs = 2600L)
+
+        if (announce) {
+            speakThenResume("Going to sleep. Tap the bubble or say wake up when you need me.", delayAfterMs = 500L)
+        } else if (prefs.alwaysListenEnabled) {
+            scheduleNextListen(delayMs = 500L)
+        }
+    }
+
+    fun enterHiddenStandby(announce: Boolean) {
+        currentMode = AssistantMode.HIDDEN_STANDBY
+        consecutiveErrors = 0
+        hidePanel()
+        removeViewSafe(ballView)
+        ballView = null
+        ballParams = null
+        updateNotification()
+
+        val msg = "Ball hidden. Say wake up anytime."
+        showHud(msg, active = false)
+        hideHud(delayMs = 2500L)
+
+        if (announce) {
+            speakThenResume("Control ball hidden. Say wake up anytime to bring me back.", delayAfterMs = 500L)
+        } else if (prefs.alwaysListenEnabled) {
+            scheduleNextListen(delayMs = 500L)
+        }
+    }
+
+    private fun buildNotification(): Notification {
         val openIntent = Intent(this, MainActivity::class.java)
         val openPi = PendingIntent.getActivity(
             this, 0, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val listenIntent = Intent(this, FloatingBallService::class.java).apply {
-            action = ACTION_LISTEN
+        val wakeIntent = Intent(this, FloatingBallService::class.java).apply {
+            action = ACTION_WAKE
         }
-        val listenPi = PendingIntent.getService(
-            this, 1, listenIntent,
+        val wakePi = PendingIntent.getService(
+            this, 1, wakeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val sleepIntent = Intent(this, FloatingBallService::class.java).apply {
+            action = ACTION_SLEEP
+        }
+        val sleepPi = PendingIntent.getService(
+            this, 3, sleepIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -151,20 +343,49 @@ class FloatingBallService : Service(), VoiceCallback {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification: Notification = NotificationCompat.Builder(
-            this,
-            JarvisApp.CHANNEL_BALL_SERVICE
-        )
+        val statusTitle = when (currentMode) {
+            AssistantMode.ACTIVE -> "Jarvis is listening"
+            AssistantMode.SLEEPING -> "Jarvis is sleeping"
+            AssistantMode.HIDDEN_STANDBY -> "Jarvis standby (ball hidden)"
+        }
+        val statusText = when (currentMode) {
+            AssistantMode.ACTIVE ->
+                if (prefs.alwaysListenEnabled) "Always-on voice ready • Say \"go sleep\" to pause"
+                else "Control ball active • Tap to open panel"
+            AssistantMode.SLEEPING -> "Tap bubble or say \"wake up\" to resume"
+            AssistantMode.HIDDEN_STANDBY -> "Say \"wake up\" anytime to show bubble"
+        }
+
+        val largeIcon = try {
+            BitmapFactory.decodeResource(resources, R.drawable.jarvis_bubble)
+        } catch (_: Exception) {
+            null
+        }
+
+        val builder = NotificationCompat.Builder(this, JarvisApp.CHANNEL_BALL_SERVICE)
             .setSmallIcon(R.drawable.ic_jarvis_ball)
-            .setContentTitle(getString(R.string.service_notification_title))
-            .setContentText(getString(R.string.service_notification_text))
+            .setContentTitle(statusTitle)
+            .setContentText(statusText)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openPi)
-            .addAction(R.drawable.ic_mic, getString(R.string.action_listen), listenPi)
-            .addAction(R.drawable.ic_close, getString(R.string.action_stop), stopPi)
-            .build()
 
+        if (largeIcon != null) {
+            builder.setLargeIcon(largeIcon)
+        }
+
+        if (currentMode == AssistantMode.ACTIVE) {
+            builder.addAction(R.drawable.ic_sleep, "Sleep", sleepPi)
+        } else {
+            builder.addAction(R.drawable.ic_mic, "Wake Up", wakePi)
+        }
+        builder.addAction(R.drawable.ic_close, getString(R.string.action_stop), stopPi)
+
+        return builder.build()
+    }
+
+    private fun startAsForeground() {
+        val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -173,6 +394,14 @@ class FloatingBallService : Service(), VoiceCallback {
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateNotification() {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFICATION_ID, buildNotification())
+        } catch (_: Exception) {
         }
     }
 
@@ -219,12 +448,14 @@ class FloatingBallService : Service(), VoiceCallback {
         ballView = view
         ballParams = params
         applyBallAppearance()
+        setBallVisualForMode()
         attachBallTouchHandler(view)
 
         try {
             windowManager.addView(view, params)
         } catch (_: Exception) {
-            stopSelf()
+            ballView = null
+            ballParams = null
         }
     }
 
@@ -234,7 +465,8 @@ class FloatingBallService : Service(), VoiceCallback {
         val sizePx = dp(prefs.ballSizeDp)
         params.width = sizePx
         params.height = sizePx
-        view.alpha = prefs.ballOpacityPercent / 100f
+        val baseAlpha = prefs.ballOpacityPercent / 100f
+        view.alpha = if (currentMode == AssistantMode.SLEEPING) baseAlpha * 0.65f else baseAlpha
         try {
             if (view.isAttachedToWindow) {
                 windowManager.updateViewLayout(view, params)
@@ -264,7 +496,7 @@ class FloatingBallService : Service(), VoiceCallback {
                     longPressed = false
 
                     longPressRunnable?.let { handler.removeCallbacks(it) }
-                    if (prefs.longPressVoice) {
+                    if (prefs.longPressVoice && currentMode == AssistantMode.ACTIVE) {
                         val r = Runnable {
                             if (!moved) {
                                 longPressed = true
@@ -306,6 +538,13 @@ class FloatingBallService : Service(), VoiceCallback {
                             prefs.ballY = params.y
                         }
                     } else if (!longPressed && event.action == MotionEvent.ACTION_UP) {
+                        // When sleeping, a single touch immediately wakes Jarvis up!
+                        if (currentMode == AssistantMode.SLEEPING) {
+                            vibrateTick()
+                            wakeUpFromAnyState(announce = true)
+                            return@setOnTouchListener true
+                        }
+
                         val now = System.currentTimeMillis()
                         if (prefs.doubleTapVoice && (now - lastTapTime) < 280L) {
                             lastTapTime = 0L
@@ -331,7 +570,11 @@ class FloatingBallService : Service(), VoiceCallback {
 
     private val singleTapRunnable = Runnable {
         vibrateTick()
-        if (isPanelOpen) hidePanel() else showPanel()
+        if (currentMode == AssistantMode.SLEEPING) {
+            wakeUpFromAnyState(announce = true)
+        } else {
+            if (isPanelOpen) hidePanel() else showPanel()
+        }
     }
 
     private fun snapBallToEdge() {
@@ -387,12 +630,13 @@ class FloatingBallService : Service(), VoiceCallback {
         panelTranscriptText?.text = if (prefs.lastCommand.isNotBlank()) {
             "Last: \"${prefs.lastCommand}\""
         } else {
-            "Say \"Open YouTube\", \"Call Mom\", \"Swipe left\"..."
+            "Say \"go sleep\" to pause • \"wake up\" to return"
         }
-        panelStatusText?.text = if (prefs.lastResponse.isNotBlank()) {
-            prefs.lastResponse
-        } else {
-            "Jarvis Offline Ready"
+        panelStatusText?.text = when (currentMode) {
+            AssistantMode.ACTIVE ->
+                if (prefs.alwaysListenEnabled) "Listening Continuously (Offline)" else "Jarvis Ready"
+            AssistantMode.SLEEPING -> "Sleeping — tap bubble or say \"wake up\""
+            AssistantMode.HIDDEN_STANDBY -> "Standby"
         }
 
         bindPanelButtons(view)
@@ -432,6 +676,7 @@ class FloatingBallService : Service(), VoiceCallback {
         root.findViewById<View>(R.id.btnPanelClose).setOnClickListener { hidePanel() }
         root.findViewById<View>(R.id.btnPanelMic).setOnClickListener {
             vibrateTick()
+            wakeUpFromAnyState(announce = false)
             triggerVoiceListening()
         }
 
@@ -468,6 +713,15 @@ class FloatingBallService : Service(), VoiceCallback {
         bindCmd(root, R.id.btnTimeDate, VoiceCommand.TellTimeAndDate)
         bindCmd(root, R.id.btnAlarms, VoiceCommand.OpenAlarms)
 
+        root.findViewById<View?>(R.id.btnSleep)?.setOnClickListener {
+            vibrateTick()
+            enterSleepMode(announce = true)
+        }
+        root.findViewById<View?>(R.id.btnHideBall)?.setOnClickListener {
+            vibrateTick()
+            enterHiddenStandby(announce = true)
+        }
+
         root.findViewById<View>(R.id.btnOpenApp).setOnClickListener {
             hidePanel()
             val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -482,7 +736,7 @@ class FloatingBallService : Service(), VoiceCallback {
             prefs.lastResponse = result.message
             panelStatusText?.text = result.message
             if (result.speak && command !is VoiceCommand.Swipe) {
-                JarvisApp.instance.tts.speak(result.message)
+                speakThenResume(result.message)
             }
             if (result.closePanel) {
                 hidePanel()
@@ -491,14 +745,15 @@ class FloatingBallService : Service(), VoiceCallback {
     }
 
     fun triggerVoiceListening() {
-        if (voiceManager.isListening) {
-            voiceManager.stopListening()
-            hideHud()
-            setBallListeningVisual(false)
-            return
-        }
+        cancelScheduledListening()
         JarvisApp.instance.tts.stop()
-        voiceManager.startListening()
+        if (currentMode != AssistantMode.ACTIVE) {
+            currentMode = AssistantMode.ACTIVE
+            if (ballView == null && Settings.canDrawOverlays(this)) showBall()
+            setBallVisualForMode()
+            updateNotification()
+        }
+        voiceManager.startListening(continuousPassive = false)
     }
 
     private fun showHud(text: String, active: Boolean) {
@@ -548,29 +803,55 @@ class FloatingBallService : Service(), VoiceCallback {
         }
     }
 
-    private fun setBallListeningVisual(listening: Boolean) {
-        val icon = ballView?.findViewById<ImageView>(R.id.ivBallIcon)
-        val ring = ballView?.findViewById<View>(R.id.viewBallRing)
+    private fun setBallVisualForMode() {
+        val view = ballView ?: return
+        val icon = view.findViewById<ImageView>(R.id.ivBallIcon)
+        val ring = view.findViewById<View>(R.id.viewBallRing)
         pulseAnimator?.cancel()
         icon?.setImageResource(R.drawable.jarvis_bubble)
-        if (listening) {
-            ring?.setBackgroundResource(R.drawable.bg_ball_ring_listening)
-            pulseAnimator = ValueAnimator.ofFloat(1.0f, 1.12f).apply {
-                duration = 520L
-                repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.REVERSE
-                addUpdateListener { va ->
-                    val s = va.animatedValue as Float
-                    ballView?.scaleX = s
-                    ballView?.scaleY = s
+        applyBallAppearance()
+
+        when (currentMode) {
+            AssistantMode.ACTIVE -> {
+                if (voiceManager.isListening) {
+                    ring?.setBackgroundResource(R.drawable.bg_ball_ring_listening)
+                    pulseAnimator = ValueAnimator.ofFloat(1.0f, 1.10f).apply {
+                        duration = 620L
+                        repeatCount = ValueAnimator.INFINITE
+                        repeatMode = ValueAnimator.REVERSE
+                        addUpdateListener { va ->
+                            val s = va.animatedValue as Float
+                            ballView?.scaleX = s
+                            ballView?.scaleY = s
+                        }
+                        start()
+                    }
+                } else {
+                    ring?.setBackgroundResource(R.drawable.bg_ball_ring_idle)
+                    view.scaleX = 1.0f
+                    view.scaleY = 1.0f
                 }
-                start()
             }
-        } else {
-            ring?.setBackgroundResource(R.drawable.bg_ball_ring_idle)
-            ballView?.scaleX = 1.0f
-            ballView?.scaleY = 1.0f
+            AssistantMode.SLEEPING -> {
+                ring?.setBackgroundResource(R.drawable.bg_ball_ring_sleeping)
+                view.scaleX = 0.94f
+                view.scaleY = 0.94f
+            }
+            AssistantMode.HIDDEN_STANDBY -> {
+                // Ball is hidden
+            }
         }
+    }
+
+    private fun isWakePhrase(raw: String): Boolean {
+        val lower = raw.lowercase().trim()
+        return Regex("\\b(wake up|wake|show ball|come back|jarvis wake)\\b").containsMatchIn(lower)
+    }
+
+    private fun isSleepPhrase(raw: String): Boolean {
+        val lower = raw.lowercase().trim()
+        return Regex("\\b(go sleep|go to sleep|sleep mode|jarvis sleep|pause listening|stop listening|take a nap|pause jarvis)\\b").containsMatchIn(lower) ||
+            lower == "sleep"
     }
 
     private fun vibrateTick() {
@@ -608,18 +889,53 @@ class FloatingBallService : Service(), VoiceCallback {
 
     // VoiceCallback
     override fun onListeningStarted() {
-        setBallListeningVisual(true)
-        panelStatusText?.text = "Listening (Offline English)..."
-        showHud("Jarvis is listening...", active = true)
+        setBallVisualForMode()
+        if (currentMode == AssistantMode.ACTIVE) {
+            panelStatusText?.text = "Listening continuously (Offline)..."
+        }
     }
 
     override fun onPartialResult(text: String) {
+        if (currentMode != AssistantMode.ACTIVE) {
+            // Instant wake-up even while sleeping or ball is hidden!
+            if (isWakePhrase(text)) {
+                voiceManager.stopListening()
+                vibrateTick()
+                wakeUpFromAnyState(announce = true)
+            }
+            return
+        }
         panelTranscriptText?.text = "\"$text\""
-        showHud(text, active = true)
+        // Show HUD only for meaningful active speech while open/listening
+        if (text.length >= 2) {
+            showHud(text, active = true)
+        }
     }
 
     override fun onFinalResult(text: String) {
-        setBallListeningVisual(false)
+        consecutiveErrors = 0
+        setBallVisualForMode()
+
+        // When SLEEPING or HIDDEN_STANDBY, ONLY respond to "wake up"!
+        if (currentMode != AssistantMode.ACTIVE) {
+            if (isWakePhrase(text)) {
+                vibrateTick()
+                wakeUpFromAnyState(announce = true)
+            } else if (prefs.alwaysListenEnabled) {
+                scheduleNextListen(delayMs = 550L)
+            }
+            return
+        }
+
+        // Fast-path sleep phrase
+        if (isSleepPhrase(text)) {
+            prefs.lastCommand = text
+            prefs.lastResponse = "Going to sleep. Tap the bubble or say wake up."
+            vibrateTick()
+            enterSleepMode(announce = true)
+            return
+        }
+
         prefs.lastCommand = text
         panelTranscriptText?.text = "\"$text\""
 
@@ -629,30 +945,79 @@ class FloatingBallService : Service(), VoiceCallback {
 
         panelStatusText?.text = result.message
         showHud(result.message, active = false)
-        hideHud(delayMs = 2600L)
+        hideHud(delayMs = 2400L)
 
-        if (result.speak) {
-            JarvisApp.instance.tts.speak(result.message)
-        }
         if (result.closePanel) {
             hidePanel()
+        }
+
+        if (command is VoiceCommand.GoSleep) {
+            // Handled via onGoSleep callback
+            speakThenResume(result.message, delayAfterMs = 500L)
+        } else if (command is VoiceCommand.HideBall) {
+            speakThenResume(result.message, delayAfterMs = 500L)
+        } else if (result.speak) {
+            speakThenResume(result.message, delayAfterMs = 350L)
+        } else if (prefs.alwaysListenEnabled) {
+            scheduleNextListen(delayMs = 350L)
         }
     }
 
     override fun onRmsChanged(rmsdB: Float) {
-        // Subtle reactive pulse feedback handled by animator
+        // Subtle reactive pulse animation is managed by setBallVisualForMode()
     }
 
-    override fun onError(message: String) {
-        setBallListeningVisual(false)
-        panelStatusText?.text = message
-        showHud(message, active = false)
-        hideHud(delayMs = 2600L)
+    override fun onError(errorCode: Int, message: String) {
+        setBallVisualForMode()
+
+        // Do NOT loop on fatal configuration/permission errors
+        val fatal = errorCode == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
+            errorCode == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+            errorCode == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+        if (fatal) {
+            showHud(message, active = false)
+            hideHud(delayMs = 3200L)
+            panelStatusText?.text = message
+            return
+        }
+
+        if (!prefs.alwaysListenEnabled) {
+            if (currentMode == AssistantMode.ACTIVE) {
+                panelStatusText?.text = message
+                showHud(message, active = false)
+                hideHud(delayMs = 2200L)
+            }
+            return
+        }
+
+        // Silent smart backoff for always-on continuous listening
+        val delay = when (errorCode) {
+            SpeechRecognizer.ERROR_NO_MATCH,
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                consecutiveErrors = 0
+                if (currentMode == AssistantMode.ACTIVE) 550L else 700L
+            }
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                consecutiveErrors = (consecutiveErrors + 1).coerceAtMost(5)
+                1000L + (consecutiveErrors * 300L)
+            }
+            else -> {
+                consecutiveErrors = (consecutiveErrors + 1).coerceAtMost(5)
+                if (currentMode == AssistantMode.ACTIVE && consecutiveErrors == 1) {
+                    panelStatusText?.text = message
+                }
+                1500L + (consecutiveErrors * 500L)
+            }
+        }
+        scheduleNextListen(delayMs = delay)
     }
 
     companion object {
         const val ACTION_STOP = "com.jarvis.assistant.action.STOP"
         const val ACTION_LISTEN = "com.jarvis.assistant.action.LISTEN"
+        const val ACTION_WAKE = "com.jarvis.assistant.action.WAKE"
+        const val ACTION_SLEEP = "com.jarvis.assistant.action.SLEEP"
+        const val ACTION_HIDE_BALL = "com.jarvis.assistant.action.HIDE_BALL"
         const val ACTION_REFRESH = "com.jarvis.assistant.action.REFRESH"
         const val ACTION_TOGGLE_PANEL = "com.jarvis.assistant.action.TOGGLE_PANEL"
         private const val NOTIFICATION_ID = 1001

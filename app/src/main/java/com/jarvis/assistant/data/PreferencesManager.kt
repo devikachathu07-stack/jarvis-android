@@ -36,6 +36,10 @@ class PreferencesManager(context: Context) {
         get() = prefs.getBoolean(KEY_PREFER_OFFLINE, true)
         set(value) = prefs.edit().putBoolean(KEY_PREFER_OFFLINE, value).apply()
 
+    var alwaysListenEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ALWAYS_LISTEN, true)
+        set(value) = prefs.edit().putBoolean(KEY_ALWAYS_LISTEN, value).apply()
+
     var ballX: Int
         get() = prefs.getInt(KEY_BALL_X, -1)
         set(value) = prefs.edit().putInt(KEY_BALL_X, value).apply()
@@ -82,6 +86,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUTO_SEND_WA = "auto_send_wa"
         private const val KEY_AUTO_START_BOOT = "auto_start_boot"
         private const val KEY_PREFER_OFFLINE = "prefer_offline"
+        private const val KEY_ALWAYS_LISTEN = "always_listen"
         private const val KEY_BALL_X = "ball_x"
         private const val KEY_BALL_Y = "ball_y"
         private const val KEY_BALL_RUNNING = "ball_running"

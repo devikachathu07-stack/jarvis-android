@@ -31,6 +31,16 @@ object CommandProcessor {
         if (text in listOf("hide ball", "hide control ball", "stop assistant", "exit assistant", "close ball")) {
             return VoiceCommand.HideBall
         }
+        if (Regex("\\b(go sleep|go to sleep|sleep mode|jarvis sleep|pause listening|stop listening|take a nap|pause jarvis|go pause|pause mode)\\b").containsMatchIn(text) ||
+            text == "sleep"
+        ) {
+            return VoiceCommand.GoSleep
+        }
+        if (Regex("\\b(wake up|show ball|show control ball|come back|jarvis wake|unpause|resume listening)\\b").containsMatchIn(text) ||
+            text == "wake"
+        ) {
+            return VoiceCommand.WakeUp
+        }
 
         // 2. Time & Date
         if (Regex("\\b(time and date|date and time)\\b").containsMatchIn(text)) {

@@ -18,7 +18,7 @@ interface VoiceCallback {
     fun onPartialResult(text: String)
     fun onFinalResult(text: String)
     fun onRmsChanged(rmsdB: Float)
-    fun onError(message: String)
+    fun onError(errorCode: Int, message: String)
 }
 
 class OfflineVoiceManager(
@@ -29,23 +29,30 @@ class OfflineVoiceManager(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
+
     @Volatile
     var isListening: Boolean = false
         private set
 
-    fun startListening() {
+    fun startListening(continuousPassive: Boolean = false) {
         mainHandler.post {
             if (ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.RECORD_AUDIO
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
-                callback.onError("Microphone permission is required.")
+                callback.onError(
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
+                    "Microphone permission is required."
+                )
                 return@post
             }
 
             if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                callback.onError("No speech recognition service available on this device.")
+                callback.onError(
+                    SpeechRecognizer.ERROR_CLIENT,
+                    "No speech recognition service available on this device."
+                )
                 return@post
             }
 
@@ -54,7 +61,10 @@ class OfflineVoiceManager(
             val recognizer = try {
                 SpeechRecognizer.createSpeechRecognizer(context)
             } catch (e: Exception) {
-                callback.onError("Failed to start speech recognizer: ${e.message}")
+                callback.onError(
+                    SpeechRecognizer.ERROR_CLIENT,
+                    "Failed to start speech recognizer: ${e.message}"
+                )
                 return@post
             }
 
@@ -72,11 +82,15 @@ class OfflineVoiceManager(
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, prefs.preferOfflineSpeech)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+                putExtra(
+                    RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+                    if (continuousPassive) 1200L else 1500L
+                )
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
-                    1200L
+                    if (continuousPassive) 1000L else 1200L
                 )
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2000L)
             }
 
             try {
@@ -85,7 +99,10 @@ class OfflineVoiceManager(
                 callback.onListeningStarted()
             } catch (e: Exception) {
                 isListening = false
-                callback.onError("Could not listen: ${e.message}")
+                callback.onError(
+                    SpeechRecognizer.ERROR_CLIENT,
+                    "Could not listen: ${e.message}"
+                )
             }
         }
     }
@@ -95,9 +112,7 @@ class OfflineVoiceManager(
     }
 
     fun destroy() {
-        mainHandler.post {
-            stopInternal()
-        }
+        mainHandler.post { stopInternal() }
     }
 
     private fun stopInternal() {
@@ -133,21 +148,21 @@ class OfflineVoiceManager(
         override fun onError(error: Int) {
             isListening = false
             val msg = when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Tap mic and try again."
-                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected."
+                SpeechRecognizer.ERROR_NO_MATCH -> "No speech matched."
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Listening timed out."
                 SpeechRecognizer.ERROR_AUDIO -> "Audio recording error."
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission needed."
                 SpeechRecognizer.ERROR_NETWORK,
                 SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                     "Offline English pack missing. Download it in Settings."
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy. Try again."
-                SpeechRecognizer.ERROR_SERVER -> "Speech engine error. Check offline language pack."
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy."
+                SpeechRecognizer.ERROR_SERVER -> "Speech engine error."
                 SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
                 SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
                     "Offline English language pack not installed."
                 else -> "Voice error ($error)."
             }
-            callback.onError(msg)
+            callback.onError(error, msg)
         }
 
         override fun onResults(results: Bundle?) {
@@ -157,7 +172,7 @@ class OfflineVoiceManager(
             if (best.isNotEmpty()) {
                 callback.onFinalResult(best)
             } else {
-                callback.onError("Didn't catch that.")
+                callback.onError(SpeechRecognizer.ERROR_NO_MATCH, "No speech matched.")
             }
         }
 

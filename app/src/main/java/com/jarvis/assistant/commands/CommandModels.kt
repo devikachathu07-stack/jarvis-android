@@ -75,6 +75,8 @@ sealed class VoiceCommand {
     // Control Ball
     object ClosePanel : VoiceCommand()
     object HideBall : VoiceCommand()
+    object GoSleep : VoiceCommand()
+    object WakeUp : VoiceCommand()
     object Identity : VoiceCommand()
     object Help : VoiceCommand()
 

@@ -6,12 +6,15 @@
 
 - **Floating Control Ball & Quick Panel**
   - Draggable Arc-reactor style floating bubble with edge snapping, customizable size & opacity, haptic feedback
-  - Tap for a full dark Quick Control Panel; long-press or double-tap to speak immediately
+  - Tap for a full dark Quick Control Panel; tap a sleeping bubble to wake Jarvis immediately
   - System navigation: Back, Home, Recents, Notifications, Quick Settings, Lock Screen, Screenshot, Power Menu
   - 4-Way Screen Swipe pad (Up / Down / Left / Right)
   - Device toggles: Flashlight, Volume +/-, Mute, Brightness +/-, Wi-Fi panel, Bluetooth settings
-- **100% Offline English Voice Engine**
-  - Uses Android's `SpeechRecognizer` with `EXTRA_PREFER_OFFLINE` + offline English `TextToSpeech`
+- **Always-On Offline English Voice Engine (v1.1.0)**
+  - Automatically listens continuously as soon as Jarvis is started — **no long-press required**
+  - Uses Android's `SpeechRecognizer` with `EXTRA_PREFER_OFFLINE` + echo-free offline English `TextToSpeech`
+  - Say **`"go sleep"`** to pause command execution (bubble dims with an amber ring)
+  - **Tap the sleeping bubble** or say **`"wake up"`** anytime (even if the bubble is hidden in standby!) to bring the bubble onto screen and resume listening
   - Built-in text command simulator inside the app for instant testing
 - **Voice Commands Supported**
   - **Phone Calls**: `"Call Mom"`, `"Make a call to John"`, `"Phone 0771234567"`

@@ -105,4 +105,16 @@ class CommandProcessorTest {
         assertTrue(CommandProcessor.parse("who are you") is VoiceCommand.Identity)
         assertEquals(VoiceCommand.OpenApp("camera"), CommandProcessor.parse("open camera"))
     }
+
+    @Test
+    fun testSleepAndWakeCommands() {
+        assertEquals(VoiceCommand.GoSleep, CommandProcessor.parse("go sleep"))
+        assertEquals(VoiceCommand.GoSleep, CommandProcessor.parse("go to sleep"))
+        assertEquals(VoiceCommand.GoSleep, CommandProcessor.parse("sleep mode"))
+        assertEquals(VoiceCommand.GoSleep, CommandProcessor.parse("pause listening"))
+        assertEquals(VoiceCommand.WakeUp, CommandProcessor.parse("wake up"))
+        assertEquals(VoiceCommand.WakeUp, CommandProcessor.parse("hey jarvis wake up"))
+        assertEquals(VoiceCommand.WakeUp, CommandProcessor.parse("show ball"))
+        assertEquals(VoiceCommand.Media(MediaAction.PLAY_PAUSE), CommandProcessor.parse("pause"))
+    }
 }

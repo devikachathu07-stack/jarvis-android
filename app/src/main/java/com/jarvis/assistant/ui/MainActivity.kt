@@ -41,7 +41,23 @@ class MainActivity : AppCompatActivity() {
 
         executor = CommandExecutor(
             context = this,
-            prefs = JarvisApp.instance.prefs
+            prefs = JarvisApp.instance.prefs,
+            onHideBall = {
+                FloatingBallService.instance?.enterHiddenStandby(announce = false)
+                binding.root.postDelayed({ updateStatusCards() }, 200L)
+            },
+            onGoSleep = {
+                FloatingBallService.instance?.enterSleepMode(announce = false)
+                binding.root.postDelayed({ updateStatusCards() }, 200L)
+            },
+            onWakeUp = {
+                if (FloatingBallService.instance != null) {
+                    FloatingBallService.instance?.wakeUpFromAnyState(announce = false)
+                } else if (Settings.canDrawOverlays(this)) {
+                    startBallService()
+                }
+                binding.root.postDelayed({ updateStatusCards() }, 250L)
+            }
         )
 
         setupClickListeners()
@@ -184,16 +200,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateStatusCards() {
-        val running = FloatingBallService.instance != null
-        binding.btnToggleBall.text = if (running) "STOP JARVIS BALL" else "START JARVIS BALL"
-        binding.tvServiceStatus.text = if (running) {
-            "ACTIVE  •  Floating Control Ball Running"
-        } else {
-            "OFFLINE READY  •  Control Ball Stopped"
+        val service = FloatingBallService.instance
+        val running = service != null
+        binding.btnToggleBall.text = if (running) "STOP JARVIS" else "START JARVIS"
+        val (statusText, statusColor) = when {
+            !running -> "OFFLINE READY  •  Jarvis Stopped" to R.color.jarvis_cyan
+            service?.currentMode == FloatingBallService.AssistantMode.SLEEPING ->
+                "SLEEPING  •  Tap Bubble or Say \"Wake Up\"" to R.color.jarvis_amber
+            service?.currentMode == FloatingBallService.AssistantMode.HIDDEN_STANDBY ->
+                "STANDBY  •  Ball Hidden, Say \"Wake Up\"" to R.color.jarvis_cyan
+            else ->
+                "LISTENING  •  Say \"Go Sleep\" to Pause" to R.color.jarvis_green
         }
-        binding.tvServiceStatus.setTextColor(
-            ContextCompat.getColor(this, if (running) R.color.jarvis_green else R.color.jarvis_cyan)
-        )
+        binding.tvServiceStatus.text = statusText
+        binding.tvServiceStatus.setTextColor(ContextCompat.getColor(this, statusColor))
 
         val overlayOk = Settings.canDrawOverlays(this)
         val accessOk = DeviceControlHelper.isAccessibilityEnabled(this)

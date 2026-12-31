@@ -273,6 +273,16 @@
             <TextView style="@style/JarvisPanelTileLabel" android:text="Alarms" />
         </LinearLayout>
 
+        <LinearLayout android:id="@+id/btnSleep" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_sleep" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Sleep" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnHideBall" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_close" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Hide Ball" />
+        </LinearLayout>
+
         <LinearLayout android:id="@+id/btnOpenApp" style="@style/JarvisPanelTile">
             <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_settings" />
             <TextView style="@style/JarvisPanelTileLabel" android:text="Jarvis App" />

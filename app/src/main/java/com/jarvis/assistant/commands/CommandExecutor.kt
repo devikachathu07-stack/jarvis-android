@@ -25,7 +25,9 @@ class CommandExecutor(
     private val context: Context,
     private val prefs: PreferencesManager,
     private val onHideBall: (() -> Unit)? = null,
-    private val onClosePanel: (() -> Unit)? = null
+    private val onClosePanel: (() -> Unit)? = null,
+    private val onGoSleep: (() -> Unit)? = null,
+    private val onWakeUp: (() -> Unit)? = null
 ) {
 
     fun execute(command: VoiceCommand): CommandResult {
@@ -159,7 +161,15 @@ class CommandExecutor(
             }
             VoiceCommand.HideBall -> {
                 onHideBall?.invoke()
-                CommandResult(true, "Control ball hidden.", closePanel = true)
+                CommandResult(true, "Control ball hidden. Say wake up anytime to bring me back.", closePanel = true)
+            }
+            VoiceCommand.GoSleep -> {
+                onGoSleep?.invoke()
+                CommandResult(true, "Going to sleep. Tap the bubble or say wake up when you need me.", closePanel = true)
+            }
+            VoiceCommand.WakeUp -> {
+                onWakeUp?.invoke()
+                CommandResult(true, "I am awake and listening.")
             }
             VoiceCommand.Identity -> CommandResult(
                 true,

@@ -69,6 +69,12 @@ class SettingsActivity : AppCompatActivity() {
             prefs.preferOfflineSpeech = checked
         }
 
+        binding.switchAlwaysListen.isChecked = prefs.alwaysListenEnabled
+        binding.switchAlwaysListen.setOnCheckedChangeListener { _, checked ->
+            prefs.alwaysListenEnabled = checked
+            notifyServiceRefresh()
+        }
+
         binding.switchAutoSendWa.isChecked = prefs.autoSendWhatsApp
         binding.switchAutoSendWa.setOnCheckedChangeListener { _, checked ->
             prefs.autoSendWhatsApp = checked
