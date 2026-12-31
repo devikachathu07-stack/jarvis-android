@@ -366,6 +366,75 @@ class VoiceControlAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun getCompactUiTree(maxItems: Int = 30): String {
+        val root = rootInActiveWindow ?: return "[]"
+        val items = mutableListOf<String>()
+        val seen = HashSet<String>()
+
+        fun collect(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 22 || items.size >= maxItems) return
+            if (node.isVisibleToUser) {
+                val label = (node.text?.toString()?.takeIf { it.isNotBlank() }
+                    ?: node.contentDescription?.toString().orEmpty()).trim().take(60)
+                if (label.isNotEmpty() && (node.isClickable || node.isEditable) && seen.add(label)) {
+                    val role = if (node.isEditable) "input" else "btn"
+                    items.add("{\"$role\":\"${label.replace("\"", "'")}\"}")
+                }
+            }
+            for (i in 0 until node.childCount) {
+                collect(node.getChild(i), depth + 1)
+            }
+        }
+        collect(root, 0)
+        return "[${items.joinToString(",")}]"
+    }
+
+    fun captureScreenBase64(callback: (String?) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            callback(null)
+            return
+        }
+        try {
+            takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                mainExecutor,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        try {
+                            val hw = android.graphics.Bitmap.wrapHardwareBuffer(
+                                result.hardwareBuffer,
+                                result.colorSpace
+                            )
+                            val soft = hw?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                            result.hardwareBuffer.close()
+                            if (soft == null) {
+                                callback(null)
+                                return
+                            }
+                            // Scale down cleanly to keep upload super fast on mobile data & 4GB RAM
+                            val targetW = 720
+                            val targetH = ((soft.height.toFloat() / soft.width.toFloat()) * targetW)
+                                .toInt().coerceAtLeast(1)
+                            val scaled = android.graphics.Bitmap.createScaledBitmap(soft, targetW, targetH, true)
+                            val out = java.io.ByteArrayOutputStream()
+                            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, out)
+                            val b64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+                            callback(b64)
+                        } catch (_: Exception) {
+                            callback(null)
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        callback(null)
+                    }
+                }
+            )
+        } catch (_: Exception) {
+            callback(null)
+        }
+    }
+
     companion object {
         @Volatile
         var instance: VoiceControlAccessibilityService? = null

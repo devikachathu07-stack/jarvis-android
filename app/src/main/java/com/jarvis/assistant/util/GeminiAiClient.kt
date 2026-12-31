@@ -8,6 +8,13 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class AgentAction(
+    val action: String, // click, type, scroll_down, scroll_up, back, home, done
+    val target: String = "",
+    val text: String = "",
+    val speak: String = ""
+)
+
 object GeminiAiClient {
 
     const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -28,18 +35,95 @@ object GeminiAiClient {
         question: String,
         model: String = DEFAULT_MODEL
     ): Result<String> = withContext(Dispatchers.IO) {
-        val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
-            return@withContext Result.failure(
-                IllegalStateException("Add your free Gemini API key in Jarvis Settings to use AI answers.")
-            )
-        }
         val cleanQuestion = question
             .trim()
             .replace(Regex("^(?:hey|ok|okay|hi|hello)?\\s*jarvis[,\\s]+", RegexOption.IGNORE_CASE), "")
             .trim()
         if (cleanQuestion.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("Empty question."))
+        }
+        val parts = JSONArray().put(JSONObject().put("text", cleanQuestion))
+        executeWithFallback(apiKey, model, SYSTEM_PROMPT, parts)
+    }
+
+    suspend fun askWithImage(
+        apiKey: String,
+        prompt: String,
+        jpegBase64: String,
+        model: String = DEFAULT_MODEL
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cleanPrompt = prompt.trim().ifEmpty {
+            "Briefly describe what you see on this screen in 2 short sentences."
+        }
+        val parts = JSONArray()
+            .put(JSONObject().put("text", cleanPrompt))
+            .put(
+                JSONObject().put(
+                    "inline_data",
+                    JSONObject()
+                        .put("mime_type", "image/jpeg")
+                        .put("data", jpegBase64)
+                )
+            )
+        executeWithFallback(apiKey, model, SYSTEM_PROMPT, parts)
+    }
+
+    suspend fun translateSiEn(
+        apiKey: String,
+        inputText: String,
+        model: String = DEFAULT_MODEL
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val sys = "You are a live Sinhala-English translator. If the input is in Sinhala, translate it to natural English. " +
+            "If the input is in English, translate it to natural Sinhala. Output ONLY the translated sentence."
+        val parts = JSONArray().put(JSONObject().put("text", inputText.trim()))
+        executeWithFallback(apiKey, model, sys, parts)
+    }
+
+    suspend fun askAgentStep(
+        apiKey: String,
+        goal: String,
+        uiElementsJson: String,
+        stepNumber: Int,
+        model: String = DEFAULT_MODEL
+    ): Result<AgentAction> = withContext(Dispatchers.IO) {
+        val sys = "You are an Android UI automation agent. Given the user's goal and visible UI elements, " +
+            "return ONLY valid JSON (no markdown) with keys: action (click|type|scroll_down|scroll_up|back|home|done), " +
+            "target (exact visible label to click), text (text to type if action=type), speak (short status sentence)."
+        val prompt = "Goal: $goal\nStep: $stepNumber/5\nVisible UI:\n$uiElementsJson"
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        val res = executeWithFallback(apiKey, model, sys, parts)
+        res.mapCatching { raw ->
+            val cleaned = raw.trim()
+                .removePrefix("```json").removePrefix("```")
+                .removeSuffix("```").trim()
+            val start = cleaned.indexOf('{')
+            val end = cleaned.lastIndexOf('}')
+            val jsonStr = if (start >= 0 && end > start) cleaned.substring(start, end + 1) else cleaned
+            val obj = JSONObject(jsonStr)
+            AgentAction(
+                action = obj.optString("action", "done").lowercase(),
+                target = obj.optString("target", ""),
+                text = obj.optString("text", ""),
+                speak = obj.optString("speak", "Done.")
+            )
+        }
+    }
+
+    suspend fun testConnection(apiKey: String, model: String = DEFAULT_MODEL): Result<String> {
+        return ask(apiKey, "Say exactly: Jarvis online and ready.", model)
+    }
+
+    private suspend fun executeWithFallback(
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        userParts: JSONArray
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isEmpty()) {
+            return@withContext Result.failure(
+                IllegalStateException("Add your free Gemini API key in Jarvis Settings to use AI features.")
+            )
         }
 
         val normalizedPreferred = model.trim()
@@ -50,10 +134,8 @@ object GeminiAiClient {
         var lastError: Exception? = null
 
         for (candidateModel in modelsToTry) {
-            val result = callModel(cleanKey, cleanQuestion, candidateModel)
-            if (result.isSuccess) {
-                return@withContext result
-            }
+            val result = callModel(cleanKey, systemPrompt, userParts, candidateModel)
+            if (result.isSuccess) return@withContext result
             val err = result.exceptionOrNull() as? ApiCallException
             if (err != null && err.retryableWithNextModel) {
                 lastError = err
@@ -65,10 +147,6 @@ object GeminiAiClient {
         Result.failure(lastError ?: Exception("Could not reach AI service. Check internet or API key."))
     }
 
-    suspend fun testConnection(apiKey: String, model: String = DEFAULT_MODEL): Result<String> {
-        return ask(apiKey, "Say exactly: Jarvis online and ready.", model)
-    }
-
     private class ApiCallException(
         message: String,
         val retryableWithNextModel: Boolean
@@ -76,26 +154,26 @@ object GeminiAiClient {
 
     private fun callModel(
         apiKey: String,
-        question: String,
+        systemPrompt: String,
+        userParts: JSONArray,
         modelName: String
     ): Result<String> {
-        // First try with minimal thinking config (fastest on Gemini 3.5+ / Helium),
-        // and fall back cleanly without thinkingConfig if an older model rejects it.
-        val firstAttempt = executeHttp(apiKey, question, modelName, includeThinkingConfig = true)
+        val firstAttempt = executeHttp(apiKey, systemPrompt, userParts, modelName, includeThinkingConfig = true)
         if (firstAttempt.isSuccess) return firstAttempt
 
         val errMsg = firstAttempt.exceptionOrNull()?.message.orEmpty().lowercase()
         val thinkingRejected = errMsg.contains("thinking") || errMsg.contains("invalid_argument") ||
             errMsg.contains("unknown name")
         if (thinkingRejected) {
-            return executeHttp(apiKey, question, modelName, includeThinkingConfig = false)
+            return executeHttp(apiKey, systemPrompt, userParts, modelName, includeThinkingConfig = false)
         }
         return firstAttempt
     }
 
     private fun executeHttp(
         apiKey: String,
-        question: String,
+        systemPrompt: String,
+        userParts: JSONArray,
         modelName: String,
         includeThinkingConfig: Boolean
     ): Result<String> {
@@ -108,7 +186,7 @@ object GeminiAiClient {
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 9000
-                readTimeout = 20000
+                readTimeout = 25000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("x-goog-api-key", apiKey)
@@ -117,31 +195,18 @@ object GeminiAiClient {
             val genConfig = JSONObject().apply {
                 put("maxOutputTokens", 1024)
                 if (includeThinkingConfig && !modelName.startsWith("gemini-2.5")) {
-                    put(
-                        "thinkingConfig",
-                        JSONObject().put("thinkingLevel", "MINIMAL")
-                    )
+                    put("thinkingConfig", JSONObject().put("thinkingLevel", "MINIMAL"))
                 }
             }
 
             val payload = JSONObject().apply {
                 put(
                     "system_instruction",
-                    JSONObject().put(
-                        "parts",
-                        JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))
-                    )
+                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
                 )
                 put(
                     "contents",
-                    JSONArray().put(
-                        JSONObject()
-                            .put("role", "user")
-                            .put(
-                                "parts",
-                                JSONArray().put(JSONObject().put("text", question))
-                            )
-                    )
+                    JSONArray().put(JSONObject().put("role", "user").put("parts", userParts))
                 )
                 put("generationConfig", genConfig)
             }
@@ -182,7 +247,6 @@ object GeminiAiClient {
             if (parts != null) {
                 for (i in 0 until parts.length()) {
                     val part = parts.optJSONObject(i) ?: continue
-                    // Skip internal thinking tokens so Jarvis never speaks raw thoughts
                     if (part.optBoolean("thought", false)) continue
                     val t = part.optString("text", "")
                     if (t.isNotBlank()) {
@@ -197,11 +261,8 @@ object GeminiAiClient {
                 .replace(Regex("\\s+"), " ")
                 .trim()
 
-            if (answer.isNotEmpty()) {
-                Result.success(answer)
-            } else {
-                Result.failure(ApiCallException("Empty AI response from $modelName.", true))
-            }
+            if (answer.isNotEmpty()) Result.success(answer)
+            else Result.failure(ApiCallException("Empty AI response from $modelName.", true))
         } catch (e: Exception) {
             Result.failure(ApiCallException(e.message ?: "Network error.", false))
         } finally {

@@ -29,7 +29,14 @@ class CommandExecutor(
     private val onGoSleep: (() -> Unit)? = null,
     private val onWakeUp: (() -> Unit)? = null,
     private val onClapFinderChange: ((Boolean) -> Unit)? = null,
-    private val onThemeChanged: ((String) -> Unit)? = null
+    private val onThemeChanged: ((String) -> Unit)? = null,
+    private val onVisionScan: ((String) -> Unit)? = null,
+    private val onRunAgent: ((String) -> Unit)? = null,
+    private val onTranslate: ((String) -> Unit)? = null,
+    private val onTranslatorModeChange: ((Boolean) -> Unit)? = null,
+    private val onSpeedometerChange: ((Boolean) -> Unit)? = null,
+    private val onToggleIsland: (() -> Unit)? = null,
+    private val onPcCommand: ((String, String) -> Unit)? = null
 ) {
 
     fun execute(command: VoiceCommand): CommandResult {
@@ -273,6 +280,69 @@ class CommandExecutor(
                 prefs.ballTheme = command.theme
                 onThemeChanged?.invoke(command.theme)
                 CommandResult(true, "Switched Jarvis theme to ${command.theme}.")
+            }
+            is VoiceCommand.VisionScan -> {
+                onClosePanel?.invoke()
+                onVisionScan?.invoke(command.prompt)
+                CommandResult(true, "Scanning screen with Jarvis Vision...", speak = false, closePanel = true)
+            }
+            is VoiceCommand.RunAgent -> {
+                onClosePanel?.invoke()
+                onRunAgent?.invoke(command.goal)
+                CommandResult(true, "Agent started for: ${command.goal}", speak = false, closePanel = true)
+            }
+            is VoiceCommand.TranslateText -> {
+                onTranslate?.invoke(command.text)
+                CommandResult(true, "Translating...", speak = false)
+            }
+            VoiceCommand.TranslatorModeOn -> {
+                onTranslatorModeChange?.invoke(true)
+                CommandResult(true, "Live Sinhala and English translator mode enabled.")
+            }
+            VoiceCommand.TranslatorModeOff -> {
+                onTranslatorModeChange?.invoke(false)
+                CommandResult(true, "Translator mode turned off.")
+            }
+            VoiceCommand.SpeedometerOn -> {
+                onSpeedometerChange?.invoke(true)
+                CommandResult(true, "Floating GPS speedometer HUD enabled.")
+            }
+            VoiceCommand.SpeedometerOff -> {
+                onSpeedometerChange?.invoke(false)
+                CommandResult(true, "Speedometer HUD hidden.")
+            }
+            VoiceCommand.DynamicIslandToggle -> {
+                prefs.dynamicIslandEnabled = !prefs.dynamicIslandEnabled
+                onToggleIsland?.invoke()
+                CommandResult(true, if (prefs.dynamicIslandEnabled) "Dynamic Island enabled." else "Dynamic Island hidden.")
+            }
+            is VoiceCommand.SaveMemory -> {
+                com.jarvis.assistant.data.MemoryVaultRepository.saveMemory(context, command.key, command.value)
+                CommandResult(true, "Saved to encrypted memory vault.")
+            }
+            is VoiceCommand.RecallMemory -> {
+                val hits = com.jarvis.assistant.data.MemoryVaultRepository.recall(context, command.query)
+                if (hits.isEmpty()) {
+                    CommandResult(true, "I don't have a saved memory about ${command.query}.")
+                } else {
+                    CommandResult(true, "From your memory vault: ${hits.first().value}.")
+                }
+            }
+            VoiceCommand.ListMemories -> {
+                val all = com.jarvis.assistant.data.MemoryVaultRepository.getAllMemories(context).take(5)
+                if (all.isEmpty()) {
+                    CommandResult(true, "Your encrypted memory vault is empty.")
+                } else {
+                    CommandResult(true, "Saved memories: " + all.joinToString(". ") { it.value })
+                }
+            }
+            VoiceCommand.ClearMemories -> {
+                com.jarvis.assistant.data.MemoryVaultRepository.clearAll(context)
+                CommandResult(true, "Encrypted memory vault cleared.")
+            }
+            is VoiceCommand.PcCommand -> {
+                onPcCommand?.invoke(command.action, command.arg)
+                CommandResult(true, "Sending ${command.action} command to your PC...", speak = false)
             }
             VoiceCommand.Identity -> CommandResult(
                 true,

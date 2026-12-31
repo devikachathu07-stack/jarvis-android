@@ -84,6 +84,26 @@ class PreferencesManager(context: Context) {
         get() = prefs.getBoolean(KEY_GUARD_MODE_ARMED, false)
         set(value) = prefs.edit().putBoolean(KEY_GUARD_MODE_ARMED, value).apply()
 
+    var airGesturesEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AIR_GESTURES, true)
+        set(value) = prefs.edit().putBoolean(KEY_AIR_GESTURES, value).apply()
+
+    var dynamicIslandEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DYNAMIC_ISLAND, true)
+        set(value) = prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND, value).apply()
+
+    var secretPassphrase: String
+        get() = prefs.getString(KEY_SECRET_PASSPHRASE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SECRET_PASSPHRASE, value.trim().lowercase()).apply()
+
+    var pcBridgeUrl: String
+        get() = prefs.getString(KEY_PC_BRIDGE_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PC_BRIDGE_URL, value.trim()).apply()
+
+    var pcBridgePin: String
+        get() = prefs.getString(KEY_PC_BRIDGE_PIN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PC_BRIDGE_PIN, value.trim()).apply()
+
     var ballX: Int
         get() = prefs.getInt(KEY_BALL_X, -1)
         set(value) = prefs.edit().putInt(KEY_BALL_X, value).apply()
@@ -141,6 +161,11 @@ class PreferencesManager(context: Context) {
         private const val KEY_BALL_THEME = "ball_theme"
         private const val KEY_AMBIENT_POWER_RULES = "ambient_power_rules"
         private const val KEY_GUARD_MODE_ARMED = "guard_mode_armed"
+        private const val KEY_AIR_GESTURES = "air_gestures_enabled"
+        private const val KEY_DYNAMIC_ISLAND = "dynamic_island_enabled"
+        private const val KEY_SECRET_PASSPHRASE = "secret_passphrase"
+        private const val KEY_PC_BRIDGE_URL = "pc_bridge_url"
+        private const val KEY_PC_BRIDGE_PIN = "pc_bridge_pin"
         private const val KEY_BALL_X = "ball_x"
         private const val KEY_BALL_Y = "ball_y"
         private const val KEY_BALL_RUNNING = "ball_running"

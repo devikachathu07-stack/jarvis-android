@@ -289,18 +289,27 @@ class MainActivity : AppCompatActivity() {
             binding.btnCheckUpdate.isEnabled = true
             binding.btnCheckUpdate.text = "CHECK GITHUB UPDATES"
             result.onSuccess { rel ->
-                val url = rel.apkDownloadUrl ?: rel.htmlUrl
-                Toast.makeText(
-                    this@MainActivity,
-                    "Latest release: ${rel.tagName} (${rel.title})",
-                    Toast.LENGTH_LONG
-                ).show()
-                binding.tvCommandOutput.text =
-                    "GitHub Release: ${rel.tagName}\n${rel.title}\nOpening download page..."
-                DeviceControlHelper.safeStartActivity(
-                    this@MainActivity,
-                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                )
+                val apkUrl = rel.apkDownloadUrl
+                if (apkUrl != null) {
+                    val fileName = "Jarvis-${rel.tagName}.apk"
+                    binding.tvCommandOutput.text =
+                        "GitHub Release: ${rel.tagName}\n${rel.title}\nDownloading $fileName..."
+                    com.jarvis.assistant.util.InAppUpdater.downloadAndInstall(
+                        this@MainActivity, apkUrl, fileName
+                    )
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Latest release: ${rel.tagName} (${rel.title})",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    binding.tvCommandOutput.text =
+                        "GitHub Release: ${rel.tagName}\n${rel.title}\nOpening release page..."
+                    DeviceControlHelper.safeStartActivity(
+                        this@MainActivity,
+                        Intent(Intent.ACTION_VIEW, Uri.parse(rel.htmlUrl))
+                    )
+                }
             }.onFailure { err ->
                 Toast.makeText(
                     this@MainActivity,

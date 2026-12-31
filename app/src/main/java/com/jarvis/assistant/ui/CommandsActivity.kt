@@ -96,6 +96,17 @@ class CommandsActivity : AppCompatActivity() {
             appendLine("• \"15 percent of 8500\" / \"1250 times 18\" / \"5 miles to km\"")
             appendLine("• \"Run macro <name>\"")
             appendLine("• \"Theme cyan / crimson / emerald / stealth\"")
+            appendLine()
+            appendLine("IRON MAN SUITE (v3.0.0)")
+            appendLine("• \"What is on this screen?\" / \"Solve this\" / \"Translate this screen\"")
+            appendLine("• \"Agent <goal>\" (autonomous multi-step UI operator)")
+            appendLine("• \"Translator mode\" / \"Stop translator\" / \"Translate <phrase>\"")
+            appendLine("• \"Show speedometer\" / \"Hide speedometer\"")
+            appendLine("• \"Dynamic island\" (toggle top capsule)")
+            appendLine("• \"Remember that <key> is <value>\" / \"What is my <key>\"")
+            appendLine("• \"List memories\" / \"Clear memories\"")
+            appendLine("• \"Lock my laptop\" / \"Mute PC\" / \"Pause PC\" / \"Open Chrome on PC\"")
+            appendLine("• Touchless: Air-Wave, Double-Shake (Torch), Flip (Sleep), Double-Chop (Camera)")
         }
     }
 }

@@ -31,6 +31,16 @@
   - **Custom Multi-Step Macros & Morning Briefing**: create chained voice routines in Settings and run `"run macro <name>"` or `"morning briefing"`
   - **Live Voice Waveform Pulse & 4 HUD Themes**: ball reacts live to voice loudness + **Cyan / Crimson / Emerald / Stealth** themes
   - **Smart Power & Battery Rules**: spoken alerts on charger connect/disconnect and low battery brightness saver
+- **Iron Man Suite (v3.0.0)**
+  - **Eyes of Jarvis (Gemini Vision)**: `"what is on this screen?"`, `"solve this"`, `"translate this screen"` (Android 11+ screen capture)
+  - **Autonomous AI Screen Agent**: `"agent <goal>"` plans & executes up to 5 multi-step UI taps/scrolls/typing actions
+  - **Dynamic Island Capsule & Floating GPS Speedometer HUD**: morphing top camera-cutout pill + `"show speedometer"` live km/h, battery & free RAM overlay
+  - **Touchless Air-Wave & Motion Gestures**: Proximity Air-Wave (wake/pause), Double-Shake (torch), Flip Face-Down (mute & sleep), Double-Chop (camera)
+  - **Live Sinhala ↔ English Translator Mode**: `"translator mode"` / `"stop translator"` / `"translate <phrase>"`
+  - **Encrypted Long-Term Memory Vault (AES-256-GCM)**: `"remember that <key> is <value>"`, `"what is my <key>"`, `"list memories"`
+  - **PC / Laptop Remote Control Bridge**: run `python3 companion/jarvis_pc_bridge.py` on Windows/Linux/macOS, set URL & PIN in Settings, then say `"lock my laptop"`, `"mute PC"`, `"pause video on PC"`, or `"open Chrome on PC"`
+  - **Secret Passphrase Security Lock**: optional passphrase protects `"stop guard mode"` & `"clear memories"`
+  - **Seamless In-App Auto-Updater**: downloads GitHub Release APKs via `DownloadManager` + `FileProvider` directly inside Jarvis
 - **Voice Commands Supported**
   - **Phone Calls**: `"Call Mom"`, `"Make a call to John"`, `"Phone 0771234567"`
   - **WhatsApp**: `"Open WhatsApp"`, `"Send WhatsApp message to John saying hello"`, `"Read WhatsApp messages"`, `"Read message from John"`, `"Clear WhatsApp messages"`

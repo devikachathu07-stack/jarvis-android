@@ -156,4 +156,24 @@ class CommandProcessorTest {
         assertTrue(CommandProcessor.parse("5 miles to km") is VoiceCommand.Calculate)
         assertTrue(CommandProcessor.parse("125 times 8") is VoiceCommand.Calculate)
     }
+
+    @Test
+    fun testV3IronManCommands() {
+        assertTrue(CommandProcessor.parse("what is on this screen") is VoiceCommand.VisionScan)
+        assertTrue(CommandProcessor.parse("solve this") is VoiceCommand.VisionScan)
+        assertTrue(CommandProcessor.parse("translate this screen") is VoiceCommand.VisionScan)
+        assertEquals(VoiceCommand.RunAgent("open settings and turn on wifi"), CommandProcessor.parse("agent open settings and turn on wifi"))
+        assertEquals(VoiceCommand.TranslatorModeOn, CommandProcessor.parse("translator mode"))
+        assertEquals(VoiceCommand.TranslatorModeOff, CommandProcessor.parse("stop translator"))
+        assertEquals(VoiceCommand.TranslateText("good morning"), CommandProcessor.parse("translate good morning"))
+        assertEquals(VoiceCommand.SpeedometerOn, CommandProcessor.parse("show speedometer"))
+        assertEquals(VoiceCommand.SpeedometerOff, CommandProcessor.parse("hide speedometer"))
+        assertEquals(VoiceCommand.DynamicIslandToggle, CommandProcessor.parse("dynamic island"))
+        assertTrue(CommandProcessor.parse("remember that my bike insurance is March 2027") is VoiceCommand.SaveMemory)
+        assertTrue(CommandProcessor.parse("what is my wifi password") is VoiceCommand.RecallMemory)
+        assertEquals(VoiceCommand.ListMemories, CommandProcessor.parse("list memories"))
+        assertEquals(VoiceCommand.PcCommand("lock"), CommandProcessor.parse("lock my laptop"))
+        assertEquals(VoiceCommand.PcCommand("pause"), CommandProcessor.parse("pause video on pc"))
+        assertEquals(VoiceCommand.PcCommand("open_app", "chrome"), CommandProcessor.parse("open chrome on pc"))
+    }
 }

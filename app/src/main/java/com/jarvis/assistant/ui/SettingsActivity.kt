@@ -182,6 +182,49 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        // Jarvis v3.0.0 Iron Man Suite
+        binding.switchDynamicIsland.isChecked = prefs.dynamicIslandEnabled
+        binding.switchDynamicIsland.setOnCheckedChangeListener { _, checked ->
+            prefs.dynamicIslandEnabled = checked
+            notifyServiceRefresh()
+        }
+
+        binding.switchAirGestures.isChecked = prefs.airGesturesEnabled
+        binding.switchAirGestures.setOnCheckedChangeListener { _, checked ->
+            prefs.airGesturesEnabled = checked
+            notifyServiceRefresh()
+        }
+
+        binding.etPassphrase.setText(prefs.secretPassphrase)
+        binding.btnSavePassphrase.setOnClickListener {
+            val phrase = binding.etPassphrase.text?.toString()?.trim().orEmpty()
+            prefs.secretPassphrase = phrase
+            Toast.makeText(
+                this,
+                if (phrase.isEmpty()) "Passphrase lock disabled." else "Secret passphrase saved!",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        binding.etPcBridgeUrl.setText(prefs.pcBridgeUrl)
+        binding.etPcBridgePin.setText(prefs.pcBridgePin)
+        binding.btnSavePcBridge.setOnClickListener {
+            prefs.pcBridgeUrl = binding.etPcBridgeUrl.text?.toString()?.trim().orEmpty()
+            prefs.pcBridgePin = binding.etPcBridgePin.text?.toString()?.trim().orEmpty()
+            Toast.makeText(this, "PC Remote Bridge settings saved!", Toast.LENGTH_SHORT).show()
+        }
+        binding.btnTestPcBridge.setOnClickListener {
+            val url = binding.etPcBridgeUrl.text?.toString()?.trim().orEmpty()
+            val pin = binding.etPcBridgePin.text?.toString()?.trim().orEmpty()
+            prefs.pcBridgeUrl = url
+            prefs.pcBridgePin = pin
+            lifecycleScope.launch {
+                val res = com.jarvis.assistant.util.PcBridgeClient.sendCommand(url, "ping", "", pin)
+                val msg = res.getOrElse { it.message ?: "PC unreachable." }
+                Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+
         binding.switchAutoSendWa.isChecked = prefs.autoSendWhatsApp
         binding.switchAutoSendWa.setOnCheckedChangeListener { _, checked ->
             prefs.autoSendWhatsApp = checked

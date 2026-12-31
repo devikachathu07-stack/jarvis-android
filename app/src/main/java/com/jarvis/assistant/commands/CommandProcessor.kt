@@ -129,6 +129,11 @@ object CommandProcessor {
         if (Regex("\\b(read my notes|read notes|show my notes|what are my notes|my notes)\\b").containsMatchIn(text)) {
             return VoiceCommand.ReadNotes
         }
+        Regex("^(?:remember that|save memory|store memory)\\s+(.+?)\\s+(?:is|are|was|expires?|at)\\s+(.+)$").find(text)?.let {
+            val k = it.groupValues[1].trim()
+            val v = it.groupValues[2].trim()
+            if (k.isNotEmpty() && v.isNotEmpty()) return VoiceCommand.SaveMemory(k, "$k is $v")
+        }
         Regex("^(?:remember\\s+(?:to\\s+|that\\s+)?|add\\s+(?:a\\s+)?note\\s+|take\\s+(?:a\\s+)?note\\s+|save\\s+(?:a\\s+)?note\\s+|note\\s+)(.+)$").find(text)?.let {
             val note = it.groupValues[1].trim()
             if (note.isNotEmpty() && !note.startsWith("of this screen")) {
@@ -163,6 +168,76 @@ object CommandProcessor {
         Regex("^(?:run|execute|start)\\s+(?:macro|routine)\\s+(.+)$").find(text)?.let {
             val name = it.groupValues[1].trim()
             if (name.isNotEmpty()) return VoiceCommand.RunMacro(name)
+        }
+
+        // 1k. Jarvis v3.0.0 Vision, Autonomous Screen Agent, Translator, Speedometer, Dynamic Island
+        if (Regex("\\b(stop translator|exit translator|translator mode off|translator off)\\b").containsMatchIn(text)) {
+            return VoiceCommand.TranslatorModeOff
+        }
+        if (Regex("\\b(translator mode|start translator|sinhala translator|voice translator)\\b").containsMatchIn(text)) {
+            return VoiceCommand.TranslatorModeOn
+        }
+        if (Regex("\\b(what is on this screen|what's on this screen|whats on this screen|describe this screen|look at this|scan this screen|solve this|eyes of jarvis|vision scan|translate this screen)\\b").containsMatchIn(text)) {
+            val p = when {
+                text.contains("translate") -> "Translate all important visible text on this screen into natural Sinhala and summarize it in 2 short sentences."
+                text.contains("solve") -> "Solve the question or math problem visible on this screen concisely."
+                else -> "Briefly describe what is visible on this screen in 2 short spoken sentences."
+            }
+            return VoiceCommand.VisionScan(p)
+        }
+        Regex("^(?:translate)\\s+(.+)$").find(text)?.let {
+            val phrase = it.groupValues[1].trim()
+            if (phrase.isNotEmpty()) return VoiceCommand.TranslateText(phrase)
+        }
+        Regex("^(?:agent|auto do|do this)\\s+(.+)$").find(text)?.let {
+            val goal = it.groupValues[1].trim()
+            if (goal.isNotEmpty()) return VoiceCommand.RunAgent(goal)
+        }
+        if (Regex("\\b(hide speedometer|stop speedometer|speedometer off|close speedometer)\\b").containsMatchIn(text)) {
+            return VoiceCommand.SpeedometerOff
+        }
+        if (Regex("\\b(show speedometer|open speedometer|start speedometer|speedometer|hud speed)\\b").containsMatchIn(text)) {
+            return VoiceCommand.SpeedometerOn
+        }
+        if (Regex("\\b(dynamic island|toggle island|show island|hide island)\\b").containsMatchIn(text)) {
+            return VoiceCommand.DynamicIslandToggle
+        }
+
+        // 1l. Encrypted Long-Term Memory Vault
+        if (Regex("\\b(clear memories|clear memory|wipe vault|delete all memories)\\b").containsMatchIn(text)) {
+            return VoiceCommand.ClearMemories
+        }
+        if (Regex("\\b(list memories|my memories|show memories|what do you remember)\\b").containsMatchIn(text)) {
+            return VoiceCommand.ListMemories
+        }
+        Regex("^(?:recall|what is my|whats my|when is|when is my|where did i)\\s+(.+)$").find(text)?.let {
+            val q = it.groupValues[1].trim()
+            if (q.isNotEmpty() && !q.contains("time") && !q.contains("date") && !q.contains("name") && !q.contains("battery")) {
+                // Only treat as recall if it matches common vault phrasing; executor falls back nicely
+                if (Regex("\\b(password|birthday|insurance|parked|pin|code|wifi|remembered|memory|vault|number|address)\\b").containsMatchIn(q)) {
+                    return VoiceCommand.RecallMemory(q)
+                }
+            }
+        }
+
+        // 1m. PC / Laptop Remote Control Bridge (Local Wi-Fi)
+        when {
+            Regex("\\b(lock my laptop|lock laptop|lock my pc|lock pc|lock computer)\\b").containsMatchIn(text) ->
+                return VoiceCommand.PcCommand("lock")
+            Regex("\\b(sleep my laptop|sleep laptop|sleep pc|sleep computer)\\b").containsMatchIn(text) ->
+                return VoiceCommand.PcCommand("sleep")
+            Regex("\\b(shutdown pc|shut down pc|shutdown laptop|shut down laptop|turn off laptop|turn off pc)\\b").containsMatchIn(text) ->
+                return VoiceCommand.PcCommand("shutdown")
+            Regex("\\b(mute pc|mute laptop|mute computer)\\b").containsMatchIn(text) ->
+                return VoiceCommand.PcCommand("mute")
+            Regex("\\b(pause pc|pause laptop|pause video on pc|pause youtube on laptop|play on pc)\\b").containsMatchIn(text) ->
+                return VoiceCommand.PcCommand("pause")
+            Regex("\\b(ping pc|test pc|check laptop)\\b").containsMatchIn(text) ->
+                return VoiceCommand.PcCommand("ping")
+        }
+        Regex("^open\\s+(.+?)\\s+on\\s+(?:my\\s+)?(?:pc|laptop|computer)$").find(text)?.let {
+            val app = it.groupValues[1].trim()
+            if (app.isNotEmpty()) return VoiceCommand.PcCommand("open_app", app)
         }
 
         // 2. Time & Date

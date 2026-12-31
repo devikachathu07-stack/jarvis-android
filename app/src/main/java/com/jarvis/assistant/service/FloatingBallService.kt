@@ -78,9 +78,22 @@ class FloatingBallService : Service(), VoiceCallback {
     private var lastWakeHandledAt = 0L
     private var manualMicTrigger = false
     private var aiBusy = false
+    private var translatorMode = false
 
     private var ballView: View? = null
     private var ballParams: WindowManager.LayoutParams? = null
+
+    private var islandView: View? = null
+    private var islandText: TextView? = null
+    private var islandDot: View? = null
+
+    private var speedView: View? = null
+    private var speedValueText: TextView? = null
+    private var speedMetaText: TextView? = null
+    private var locationListener: android.location.LocationListener? = null
+    private var telemetryRunnable: Runnable? = null
+
+    private var airGestureManager: com.jarvis.assistant.util.AirGestureManager? = null
 
     private var panelView: View? = null
     private var panelParams: WindowManager.LayoutParams? = null
@@ -118,12 +131,77 @@ class FloatingBallService : Service(), VoiceCallback {
                 if (active) {
                     cancelScheduledListening()
                     voiceManager.stopListening()
+                    updateIsland("CLAP FINDER ON", true)
                 } else if (prefs.alwaysListenEnabled && currentMode == AssistantMode.ACTIVE) {
+                    updateIsland("JARVIS READY", true)
                     scheduleNextListen(delayMs = 800L)
                 }
             },
             onThemeChanged = {
                 setBallVisualForMode()
+            },
+            onVisionScan = { prompt ->
+                performVisionScan(prompt)
+            },
+            onRunAgent = { goal ->
+                runAutonomousAgent(goal)
+            },
+            onTranslate = { text ->
+                performLiveTranslation(text)
+            },
+            onTranslatorModeChange = { enabled ->
+                translatorMode = enabled
+                updateIsland(if (enabled) "SI ↔ EN TRANSLATOR" else "JARVIS READY", true)
+            },
+            onSpeedometerChange = { show ->
+                if (show) showSpeedometer() else hideSpeedometer()
+            },
+            onToggleIsland = {
+                if (prefs.dynamicIslandEnabled) showIsland() else hideIsland()
+            },
+            onPcCommand = { action, arg ->
+                sendPcBridgeCommand(action, arg)
+            }
+        )
+
+        airGestureManager = com.jarvis.assistant.util.AirGestureManager(
+            this,
+            object : com.jarvis.assistant.util.AirGestureListener {
+                override fun onAirWave() {
+                    if (!prefs.airGesturesEnabled) return
+                    vibrateTick()
+                    if (isMediaPlaying()) {
+                        com.jarvis.assistant.util.DeviceControlHelper.sendMediaKey(
+                            this@FloatingBallService,
+                            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                        )
+                        updateIsland("AIR WAVE • MEDIA", true)
+                    } else {
+                        wakeUpFromAnyState(announce = false)
+                        triggerVoiceListening()
+                    }
+                }
+
+                override fun onDoubleShake() {
+                    if (!prefs.airGesturesEnabled) return
+                    vibrateTick()
+                    val on = com.jarvis.assistant.util.DeviceControlHelper.toggleFlashlight(this@FloatingBallService)
+                    updateIsland(if (on) "TORCH ON" else "TORCH OFF", on)
+                }
+
+                override fun onFlipFaceDown() {
+                    if (!prefs.airGesturesEnabled) return
+                    com.jarvis.assistant.util.DeviceControlHelper.setMute(this@FloatingBallService, true)
+                    enterSleepMode(announce = false)
+                }
+
+                override fun onDoubleChop() {
+                    if (!prefs.airGesturesEnabled) return
+                    vibrateTick()
+                    val intent = Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                    com.jarvis.assistant.util.DeviceControlHelper.safeStartActivity(this@FloatingBallService, intent)
+                    updateIsland("CAMERA OPEN", true)
+                }
             }
         )
 
@@ -131,6 +209,8 @@ class FloatingBallService : Service(), VoiceCallback {
         if (Settings.canDrawOverlays(this)) {
             currentMode = AssistantMode.ACTIVE
             showBall()
+            if (prefs.dynamicIslandEnabled) showIsland()
+            if (prefs.airGesturesEnabled) airGestureManager?.start()
             prefs.ballRunning = true
             updateNotification()
             if (prefs.alwaysListenEnabled && hasMicPermission()) {
@@ -161,6 +241,8 @@ class FloatingBallService : Service(), VoiceCallback {
             }
             ACTION_REFRESH -> {
                 applyBallAppearance()
+                if (prefs.dynamicIslandEnabled) showIsland() else hideIsland()
+                if (prefs.airGesturesEnabled) airGestureManager?.start() else airGestureManager?.stop()
                 if (prefs.alwaysListenEnabled && hasMicPermission()) {
                     scheduleNextListen(delayMs = 300L)
                 } else {
@@ -185,6 +267,9 @@ class FloatingBallService : Service(), VoiceCallback {
         if (instance === this) instance = null
         prefs.ballRunning = false
         serviceScope.cancel()
+        airGestureManager?.stop()
+        hideSpeedometer()
+        hideIsland()
         com.jarvis.assistant.util.ClapFinderManager.stop()
         com.jarvis.assistant.util.AutoScrollManager.stop()
         cancelScheduledListening()
@@ -1054,7 +1139,32 @@ class FloatingBallService : Service(), VoiceCallback {
             return
         }
 
+        // Live Sinhala <-> English Translator mode intercepts spoken phrases
+        if (translatorMode && !text.lowercase().contains("stop translator") &&
+            !text.lowercase().contains("exit translator") &&
+            !text.lowercase().contains("translator off") &&
+            !isSleepPhrase(text)
+        ) {
+            performLiveTranslation(text)
+            return
+        }
+
         val command = CommandProcessor.parse(text)
+
+        // Secret Passphrase Lock for sensitive commands (Guard Mode Off & Clear Memories)
+        val passphrase = prefs.secretPassphrase
+        if (passphrase.isNotEmpty() &&
+            (command is VoiceCommand.GuardModeOff || command is VoiceCommand.ClearMemories)
+        ) {
+            if (!text.lowercase().contains(passphrase)) {
+                val msg = "Secret passphrase required."
+                updateIsland("LOCKED • PASSPHRASE", false)
+                showHud(msg, false)
+                hideHud(2500L)
+                speakThenResume(msg)
+                return
+            }
+        }
 
         // Smart Media Guard: when YouTube/video is playing, silently ignore random audio!
         if (mediaPlaying && !wasManual && !addressed && !isAllowedDuringMedia(command)) {
@@ -1164,6 +1274,256 @@ class FloatingBallService : Service(), VoiceCallback {
             }
         }
         scheduleNextListen(delayMs = delay)
+    }
+
+    // ==================== Jarvis v3.0.0 Iron Man Features ====================
+
+    private fun showIsland() {
+        if (islandView != null || !Settings.canDrawOverlays(this)) return
+        val view = LayoutInflater.from(this).inflate(R.layout.overlay_dynamic_island, null)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(6)
+        }
+        islandText = view.findViewById(R.id.tvIslandText)
+        islandDot = view.findViewById(R.id.viewIslandDot)
+        view.setOnClickListener {
+            vibrateTick()
+            if (currentMode == AssistantMode.SLEEPING) wakeUpFromAnyState(announce = true)
+            else if (isPanelOpen) hidePanel() else showPanel()
+        }
+        islandView = view
+        try {
+            windowManager.addView(view, params)
+            updateIsland("JARVIS READY", true)
+        } catch (_: Exception) {
+            islandView = null
+        }
+    }
+
+    private fun hideIsland() {
+        removeViewSafe(islandView)
+        islandView = null
+        islandText = null
+        islandDot = null
+    }
+
+    private fun updateIsland(text: String, active: Boolean) {
+        handler.post {
+            islandText?.text = text.take(28)
+            islandDot?.setBackgroundResource(
+                if (active) R.drawable.bg_dot_active else R.drawable.bg_dot_idle
+            )
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun showSpeedometer() {
+        if (speedView != null || !Settings.canDrawOverlays(this)) return
+        val view = LayoutInflater.from(this).inflate(R.layout.overlay_speedometer, null)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(12)
+            y = dp(90)
+        }
+        speedValueText = view.findViewById(R.id.tvSpeedValue)
+        speedMetaText = view.findViewById(R.id.tvTelemetryMeta)
+        view.setOnClickListener { hideSpeedometer() }
+        speedView = view
+        try {
+            windowManager.addView(view, params)
+        } catch (_: Exception) {
+            speedView = null
+            return
+        }
+
+        // Start GPS speed updates if location permission granted
+        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (fineOk) {
+            try {
+                val lm = getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+                val ll = android.location.LocationListener { loc ->
+                    val kmh = if (loc.hasSpeed()) (loc.speed * 3.6f).toInt() else 0
+                    handler.post { speedValueText?.text = kmh.toString() }
+                }
+                locationListener = ll
+                lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, 1000L, 1f, ll, Looper.getMainLooper())
+            } catch (_: Exception) {
+            }
+        }
+
+        val r = object : Runnable {
+            override fun run() {
+                if (speedView == null) return
+                val (bat, _) = com.jarvis.assistant.util.DeviceControlHelper.getBatteryInfo(this@FloatingBallService)
+                val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val mi = android.app.ActivityManager.MemoryInfo()
+                am.getMemoryInfo(mi)
+                val freeMb = mi.availMem / (1024 * 1024)
+                speedMetaText?.text = "BAT ${if (bat >= 0) "$bat%" else "--"} • FREE ${freeMb}MB"
+                handler.postDelayed(this, 3000L)
+            }
+        }
+        telemetryRunnable = r
+        handler.post(r)
+    }
+
+    private fun hideSpeedometer() {
+        telemetryRunnable?.let { handler.removeCallbacks(it) }
+        telemetryRunnable = null
+        locationListener?.let { ll ->
+            try {
+                val lm = getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+                lm.removeUpdates(ll)
+            } catch (_: Exception) {
+            }
+        }
+        locationListener = null
+        removeViewSafe(speedView)
+        speedView = null
+        speedValueText = null
+        speedMetaText = null
+    }
+
+    private fun performVisionScan(prompt: String) {
+        val acc = VoiceControlAccessibilityService.instance
+        if (acc == null) {
+            val msg = "Enable Accessibility Service to use Jarvis Vision."
+            showHud(msg, false)
+            hideHud(2600L)
+            speakThenResume(msg)
+            return
+        }
+        if (prefs.geminiApiKey.isBlank()) {
+            val msg = "Add your Gemini API key in Settings to use Jarvis Vision."
+            showHud(msg, false)
+            hideHud(2600L)
+            speakThenResume(msg)
+            return
+        }
+
+        aiBusy = true
+        updateIsland("VISION SCANNING...", true)
+        showHud("Jarvis Vision scanning...", true)
+
+        acc.captureScreenBase64 { b64 ->
+            if (b64 == null) {
+                aiBusy = false
+                val msg = "Screen capture needs Android 11 or newer."
+                updateIsland("JARVIS READY", true)
+                showHud(msg, false)
+                hideHud(2600L)
+                speakThenResume(msg)
+                return@captureScreenBase64
+            }
+            serviceScope.launch {
+                val res = GeminiAiClient.askWithImage(prefs.geminiApiKey, prompt, b64, prefs.geminiModel)
+                aiBusy = false
+                val reply = res.getOrElse { it.message ?: "Vision scan failed." }
+                prefs.lastResponse = reply
+                updateIsland("VISION DONE", true)
+                showHud(reply, false)
+                hideHud(5000L)
+                speakThenResume(reply)
+            }
+        }
+    }
+
+    private fun runAutonomousAgent(goal: String) {
+        val acc = VoiceControlAccessibilityService.instance
+        if (acc == null) {
+            speakThenResume("Enable Accessibility Service to run the AI agent.")
+            return
+        }
+        if (prefs.geminiApiKey.isBlank()) {
+            speakThenResume("Add your Gemini API key in Settings to use the AI agent.")
+            return
+        }
+
+        aiBusy = true
+        cancelScheduledListening()
+        voiceManager.stopListening()
+        updateIsland("AGENT RUNNING...", true)
+        showHud("Agent: $goal", true)
+
+        serviceScope.launch {
+            var finalSpeech = "Agent completed."
+            for (step in 1..5) {
+                val ui = acc.getCompactUiTree(30)
+                val res = GeminiAiClient.askAgentStep(prefs.geminiApiKey, goal, ui, step, prefs.geminiModel)
+                val act = res.getOrNull()
+                if (act == null) {
+                    finalSpeech = res.exceptionOrNull()?.message ?: "Agent stopped."
+                    break
+                }
+                finalSpeech = act.speak.ifBlank { finalSpeech }
+                updateIsland("AGENT STEP $step", true)
+                when (act.action) {
+                    "click" -> if (act.target.isNotBlank()) acc.clickNodeByText(act.target)
+                    "type" -> if (act.text.isNotBlank()) acc.typeIntoFocusedField(act.text)
+                    "scroll_down" -> acc.performSwipe(SwipeDirection.DOWN)
+                    "scroll_up" -> acc.performSwipe(SwipeDirection.UP)
+                    "back" -> acc.performGlobal(SystemAction.BACK)
+                    "home" -> acc.performGlobal(SystemAction.HOME)
+                    "done" -> break
+                }
+                kotlinx.coroutines.delay(950L)
+            }
+            aiBusy = false
+            updateIsland("JARVIS READY", true)
+            showHud(finalSpeech, false)
+            hideHud(3500L)
+            speakThenResume(finalSpeech)
+        }
+    }
+
+    private fun performLiveTranslation(text: String) {
+        if (prefs.geminiApiKey.isBlank()) {
+            speakThenResume("Add your Gemini API key in Settings for live translation.")
+            return
+        }
+        aiBusy = true
+        updateIsland("TRANSLATING...", true)
+        serviceScope.launch {
+            val res = GeminiAiClient.translateSiEn(prefs.geminiApiKey, text, prefs.geminiModel)
+            aiBusy = false
+            val translated = res.getOrElse { it.message ?: "Translation failed." }
+            prefs.lastResponse = translated
+            updateIsland(if (translatorMode) "SI ↔ EN TRANSLATOR" else "JARVIS READY", true)
+            showHud(translated, false)
+            hideHud(4500L)
+            speakThenResume(translated)
+        }
+    }
+
+    private fun sendPcBridgeCommand(action: String, arg: String) {
+        updateIsland("PC: ${action.uppercase()}", true)
+        serviceScope.launch {
+            val res = com.jarvis.assistant.util.PcBridgeClient.sendCommand(
+                prefs.pcBridgeUrl, action, arg, prefs.pcBridgePin
+            )
+            val msg = res.getOrElse { it.message ?: "PC bridge error." }
+            prefs.lastResponse = msg
+            updateIsland("JARVIS READY", true)
+            showHud(msg, false)
+            hideHud(3000L)
+            speakThenResume(msg)
+        }
     }
 
     companion object {
