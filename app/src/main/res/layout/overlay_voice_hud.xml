@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_hud"
+    android:elevation="12dp"
+    android:gravity="center_vertical"
+    android:maxWidth="340dp"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="10dp">
+
+    <View
+        android:id="@+id/viewHudPulse"
+        android:layout_width="10dp"
+        android:layout_height="10dp"
+        android:background="@drawable/bg_dot_active" />
+
+    <TextView
+        android:id="@+id/tvHudText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="Jarvis is listening..."
+        android:textColor="@color/jarvis_text"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

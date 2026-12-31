@@ -1,0 +1,95 @@
+package com.jarvis.assistant.data
+
+import android.content.Context
+import android.content.SharedPreferences
+
+class PreferencesManager(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var ballSizeDp: Int
+        get() = prefs.getInt(KEY_BALL_SIZE, 58)
+        set(value) = prefs.edit().putInt(KEY_BALL_SIZE, value.coerceIn(44, 84)).apply()
+
+    var ballOpacityPercent: Int
+        get() = prefs.getInt(KEY_BALL_OPACITY, 92)
+        set(value) = prefs.edit().putInt(KEY_BALL_OPACITY, value.coerceIn(35, 100)).apply()
+
+    var snapToEdge: Boolean
+        get() = prefs.getBoolean(KEY_SNAP_TO_EDGE, true)
+        set(value) = prefs.edit().putBoolean(KEY_SNAP_TO_EDGE, value).apply()
+
+    var ttsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TTS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_TTS_ENABLED, value).apply()
+
+    var autoSendWhatsApp: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SEND_WA, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SEND_WA, value).apply()
+
+    var autoStartOnBoot: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_START_BOOT, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_START_BOOT, value).apply()
+
+    var preferOfflineSpeech: Boolean
+        get() = prefs.getBoolean(KEY_PREFER_OFFLINE, true)
+        set(value) = prefs.edit().putBoolean(KEY_PREFER_OFFLINE, value).apply()
+
+    var ballX: Int
+        get() = prefs.getInt(KEY_BALL_X, -1)
+        set(value) = prefs.edit().putInt(KEY_BALL_X, value).apply()
+
+    var ballY: Int
+        get() = prefs.getInt(KEY_BALL_Y, 360)
+        set(value) = prefs.edit().putInt(KEY_BALL_Y, value).apply()
+
+    var ballRunning: Boolean
+        get() = prefs.getBoolean(KEY_BALL_RUNNING, false)
+        set(value) = prefs.edit().putBoolean(KEY_BALL_RUNNING, value).apply()
+
+    var longPressVoice: Boolean
+        get() = prefs.getBoolean(KEY_LONG_PRESS_VOICE, true)
+        set(value) = prefs.edit().putBoolean(KEY_LONG_PRESS_VOICE, value).apply()
+
+    var doubleTapVoice: Boolean
+        get() = prefs.getBoolean(KEY_DOUBLE_TAP_VOICE, true)
+        set(value) = prefs.edit().putBoolean(KEY_DOUBLE_TAP_VOICE, value).apply()
+
+    var hapticFeedback: Boolean
+        get() = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
+        set(value) = prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).apply()
+
+    var lastCommand: String
+        get() = prefs.getString(KEY_LAST_COMMAND, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_COMMAND, value).apply()
+
+    var lastResponse: String
+        get() = prefs.getString(KEY_LAST_RESPONSE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_RESPONSE, value).apply()
+
+    var githubRepo: String
+        get() = prefs.getString(KEY_GITHUB_REPO, DEFAULT_GITHUB_REPO) ?: DEFAULT_GITHUB_REPO
+        set(value) = prefs.edit().putString(KEY_GITHUB_REPO, value.trim()).apply()
+
+    companion object {
+        const val PREFS_NAME = "jarvis_prefs"
+        const val DEFAULT_GITHUB_REPO = "devikachathu07-stack/jarvis-android"
+        private const val KEY_BALL_SIZE = "ball_size_dp"
+        private const val KEY_BALL_OPACITY = "ball_opacity_percent"
+        private const val KEY_SNAP_TO_EDGE = "snap_to_edge"
+        private const val KEY_TTS_ENABLED = "tts_enabled"
+        private const val KEY_AUTO_SEND_WA = "auto_send_wa"
+        private const val KEY_AUTO_START_BOOT = "auto_start_boot"
+        private const val KEY_PREFER_OFFLINE = "prefer_offline"
+        private const val KEY_BALL_X = "ball_x"
+        private const val KEY_BALL_Y = "ball_y"
+        private const val KEY_BALL_RUNNING = "ball_running"
+        private const val KEY_LONG_PRESS_VOICE = "long_press_voice"
+        private const val KEY_DOUBLE_TAP_VOICE = "double_tap_voice"
+        private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"
+        private const val KEY_LAST_COMMAND = "last_command"
+        private const val KEY_LAST_RESPONSE = "last_response"
+        private const val KEY_GITHUB_REPO = "github_repo"
+    }
+}

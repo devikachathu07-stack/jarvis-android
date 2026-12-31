@@ -1,0 +1,108 @@
+package com.jarvis.assistant.commands
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CommandProcessorTest {
+
+    @Test
+    fun testCallCommands() {
+        assertEquals(VoiceCommand.Call("mom"), CommandProcessor.parse("Call Mom"))
+        assertEquals(VoiceCommand.Call("john"), CommandProcessor.parse("make a call to john"))
+        assertEquals(VoiceCommand.Call("0771234567"), CommandProcessor.parse("phone 0771234567"))
+    }
+
+    @Test
+    fun testWhatsAppCommands() {
+        assertEquals(VoiceCommand.OpenWhatsApp, CommandProcessor.parse("open WhatsApp"))
+        assertEquals(
+            VoiceCommand.SendWhatsAppMessage("john", "hello how are you"),
+            CommandProcessor.parse("send whatsapp message to john saying hello how are you")
+        )
+        assertEquals(
+            VoiceCommand.SendWhatsAppMessage("mom", "i am coming"),
+            CommandProcessor.parse("message mom on whatsapp i am coming")
+        )
+        assertEquals(
+            VoiceCommand.ReadWhatsAppMessages(null, false),
+            CommandProcessor.parse("read whatsapp messages")
+        )
+        assertEquals(
+            VoiceCommand.ReadWhatsAppMessages("john", false),
+            CommandProcessor.parse("read message from john")
+        )
+        assertEquals(
+            VoiceCommand.ReadWhatsAppMessages(null, true),
+            CommandProcessor.parse("read last message")
+        )
+    }
+
+    @Test
+    fun testYouTubeCommands() {
+        assertEquals(VoiceCommand.OpenYouTube, CommandProcessor.parse("open YouTube"))
+        assertEquals(
+            VoiceCommand.SearchYouTube("funny cats"),
+            CommandProcessor.parse("search youtube for funny cats")
+        )
+        assertEquals(
+            VoiceCommand.PlayVisibleYouTubeVideo(index = 1),
+            CommandProcessor.parse("play first video")
+        )
+        assertEquals(
+            VoiceCommand.PlayVisibleYouTubeVideo(index = 2),
+            CommandProcessor.parse("play second video")
+        )
+        assertEquals(
+            VoiceCommand.PlayVisibleYouTubeVideo(index = 3),
+            CommandProcessor.parse("play video 3")
+        )
+        assertEquals(
+            VoiceCommand.PlayVisibleYouTubeVideo(keyword = "cricket"),
+            CommandProcessor.parse("play cricket video")
+        )
+    }
+
+    @Test
+    fun testFourWayNavigationCommands() {
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.LEFT), CommandProcessor.parse("swipe left"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.LEFT), CommandProcessor.parse("move home screen left"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.RIGHT), CommandProcessor.parse("swipe right"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.RIGHT), CommandProcessor.parse("previous page"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.DOWN), CommandProcessor.parse("scroll down"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.UP), CommandProcessor.parse("scroll up"))
+    }
+
+    @Test
+    fun testTimeDateAlarmCommands() {
+        assertEquals(VoiceCommand.TellTime, CommandProcessor.parse("what time is it"))
+        assertEquals(VoiceCommand.TellDate, CommandProcessor.parse("what is the date"))
+        assertEquals(VoiceCommand.TellTimeAndDate, CommandProcessor.parse("time and date"))
+        assertEquals(
+            VoiceCommand.SetAlarm(7, 0, "Jarvis Alarm"),
+            CommandProcessor.parse("set alarm for 7 am")
+        )
+        assertEquals(
+            VoiceCommand.SetAlarm(18, 30, "Jarvis Alarm"),
+            CommandProcessor.parse("set an alarm for 6:30 pm")
+        )
+        assertEquals(
+            VoiceCommand.SetTimer(300, "Jarvis Timer"),
+            CommandProcessor.parse("set timer for 5 minutes")
+        )
+    }
+
+    @Test
+    fun testSystemAndDeviceControls() {
+        assertEquals(VoiceCommand.PerformSystem(SystemAction.BACK), CommandProcessor.parse("go back"))
+        assertEquals(VoiceCommand.PerformSystem(SystemAction.HOME), CommandProcessor.parse("home"))
+        assertEquals(VoiceCommand.PerformSystem(SystemAction.LOCK_SCREEN), CommandProcessor.parse("lock screen"))
+        assertEquals(VoiceCommand.PerformSystem(SystemAction.SCREENSHOT), CommandProcessor.parse("take screenshot"))
+        assertEquals(VoiceCommand.SetFlashlight(true), CommandProcessor.parse("flashlight on"))
+        assertEquals(VoiceCommand.SetFlashlight(false), CommandProcessor.parse("turn off torch"))
+        assertEquals(VoiceCommand.SetVolumePercent(50), CommandProcessor.parse("set volume to 50"))
+        assertEquals(VoiceCommand.SetBrightnessPercent(80), CommandProcessor.parse("brightness 80 percent"))
+        assertTrue(CommandProcessor.parse("who are you") is VoiceCommand.Identity)
+        assertEquals(VoiceCommand.OpenApp("camera"), CommandProcessor.parse("open camera"))
+    }
+}

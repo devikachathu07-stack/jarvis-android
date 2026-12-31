@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_panel"
+    android:elevation="16dp"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <!-- Header Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/btnPanelMic"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:background="@drawable/bg_mic_circle"
+            android:contentDescription="Speak to Jarvis"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_mic" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvPanelStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Jarvis Offline Ready"
+                android:textColor="@color/jarvis_cyan"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvPanelTranscript"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Tap mic or hold ball to speak"
+                android:textColor="@color/jarvis_text_dim"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnPanelClose"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Close Panel"
+            android:src="@drawable/ic_close" />
+    </LinearLayout>
+
+    <!-- System Controls -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="4dp"
+        android:text="SYSTEM"
+        android:textColor="@color/jarvis_text_dim"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/btnBack" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_back" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Back" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnHome" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_home" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Home" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnRecents" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_recents" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Recents" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnNotif" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_notif" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Notifs" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/btnQuickSet" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_quick_settings" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Quick" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnLock" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_lock" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Lock" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnShot" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_screenshot" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Shot" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnPower" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_power" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Power" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 4-Way Screen Swipe Navigation -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="4dp"
+        android:text="SCREEN SWIPE (4-WAY)"
+        android:textColor="@color/jarvis_text_dim"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/btnSwipeLeft" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_arrow_left" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Left" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnSwipeUp" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_arrow_up" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Up" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnSwipeDown" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_arrow_down" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Down" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnSwipeRight" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_arrow_right" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Right" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Hardware Quick Controls -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="4dp"
+        android:text="DEVICE CONTROLS"
+        android:textColor="@color/jarvis_text_dim"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/btnFlash" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_flash" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Torch" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnVolUp" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_vol_up" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Vol +" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnVolDown" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_vol_down" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Vol -" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnMute" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_mute" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Mute" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/btnBrightUp" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_brightness" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Bright +" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnBrightDown" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_brightness" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Bright -" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnWifi" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_wifi" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Wi-Fi" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnBluetooth" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_bluetooth" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="BT" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Apps & Assistant Tools -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="4dp"
+        android:text="APPS &amp; ASSISTANT"
+        android:textColor="@color/jarvis_text_dim"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/btnOpenWa" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_whatsapp" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="WhatsApp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnReadWa" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_message" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Read WA" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnOpenYt" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_youtube" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="YouTube" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnTimeDate" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_clock" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Time" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/btnAlarms" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_alarm" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Alarms" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/btnOpenApp" style="@style/JarvisPanelTile">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_settings" />
+            <TextView style="@style/JarvisPanelTileLabel" android:text="Jarvis App" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

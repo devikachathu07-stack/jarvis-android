@@ -1,0 +1,317 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/jarvis_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <!-- Hero Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <ImageView
+                android:layout_width="86dp"
+                android:layout_height="86dp"
+                android:contentDescription="Jarvis Logo"
+                android:scaleType="fitCenter"
+                android:src="@drawable/jarvis_bubble" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:letterSpacing="0.16"
+                android:text="JARVIS"
+                android:textColor="@color/jarvis_text"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvServiceStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="OFFLINE READY  •  Control Ball Stopped"
+                android:textColor="@color/jarvis_cyan"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvWaCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Cached WhatsApp messages: 0"
+                android:textColor="@color/jarvis_text_dim"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnToggleBall"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="START JARVIS BALL"
+                    android:textColor="@color/jarvis_bg"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/jarvis_cyan"
+                    app:cornerRadius="12dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnTestMic"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="MIC"
+                    android:textColor="@color/jarvis_cyan"
+                    android:textSize="12sp"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="@color/jarvis_cyan" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Command Simulator Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="TEST VOICE COMMAND (OFFLINE)"
+                android:textColor="@color/jarvis_cyan"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etCommandInput"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_tile_selector"
+                    android:hint="e.g. What time is it"
+                    android:imeOptions="actionSend"
+                    android:inputType="text"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textColor="@color/jarvis_text"
+                    android:textColorHint="@color/jarvis_text_dim"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnRunTextCmd"
+                    android:layout_width="wrap_content"
+                    android:layout_height="46dp"
+                    android:text="RUN"
+                    android:textColor="@color/jarvis_bg"
+                    android:textSize="12sp"
+                    app:backgroundTint="@color/jarvis_blue"
+                    app:cornerRadius="12dp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvCommandOutput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Try: &quot;What time is it&quot;, &quot;Call Mom&quot;, &quot;Open YouTube&quot;, &quot;Play first video&quot;, &quot;Swipe left&quot;, &quot;Set alarm for 7 AM&quot;"
+                android:textColor="@color/jarvis_text_dim"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Permissions Setup Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:text="SYSTEM PERMISSIONS"
+                android:textColor="@color/jarvis_cyan"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <!-- Overlay -->
+            <LinearLayout
+                android:id="@+id/rowOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Display Over Other Apps" android:textColor="@color/jarvis_text" android:textSize="14sp" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Required for floating control ball" android:textColor="@color/jarvis_text_dim" android:textSize="11sp" />
+                </LinearLayout>
+                <TextView android:id="@+id/tvOverlayStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ENABLE" android:textColor="@color/jarvis_amber" android:textSize="11sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Accessibility -->
+            <LinearLayout
+                android:id="@+id/rowAccessibility"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Accessibility Service" android:textColor="@color/jarvis_text" android:textSize="14sp" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Back, Home, Lock, Swipes, YouTube, WA Send" android:textColor="@color/jarvis_text_dim" android:textSize="11sp" />
+                </LinearLayout>
+                <TextView android:id="@+id/tvAccessibilityStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ENABLE" android:textColor="@color/jarvis_amber" android:textSize="11sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Notifications -->
+            <LinearLayout
+                android:id="@+id/rowNotifications"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Notification Access" android:textColor="@color/jarvis_text" android:textSize="14sp" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Read incoming WhatsApp messages offline" android:textColor="@color/jarvis_text_dim" android:textSize="11sp" />
+                </LinearLayout>
+                <TextView android:id="@+id/tvNotificationsStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ENABLE" android:textColor="@color/jarvis_amber" android:textSize="11sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Runtime -->
+            <LinearLayout
+                android:id="@+id/rowRuntimePerms"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mic, Contacts, Phone &amp; Alerts" android:textColor="@color/jarvis_text" android:textSize="14sp" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Voice listening, calls &amp; contact lookup" android:textColor="@color/jarvis_text_dim" android:textSize="11sp" />
+                </LinearLayout>
+                <TextView android:id="@+id/tvRuntimeStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ENABLE" android:textColor="@color/jarvis_amber" android:textSize="11sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Write Settings -->
+            <LinearLayout
+                android:id="@+id/rowWriteSettings"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Modify System Settings" android:textColor="@color/jarvis_text" android:textSize="14sp" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Screen brightness control" android:textColor="@color/jarvis_text_dim" android:textSize="11sp" />
+                </LinearLayout>
+                <TextView android:id="@+id/tvWriteSettingsStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ENABLE" android:textColor="@color/jarvis_amber" android:textSize="11sp" android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Action Buttons -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCommands"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:text="VOICE COMMANDS"
+                android:textSize="11sp"
+                app:cornerRadius="12dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSettings"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="SETTINGS"
+                android:textSize="11sp"
+                app:cornerRadius="12dp" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnOfflineLang"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="8dp"
+            android:text="DOWNLOAD OFFLINE ENGLISH PACK"
+            android:textColor="@color/jarvis_text"
+            android:textSize="11sp"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/jarvis_border" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCheckUpdate"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="8dp"
+            android:text="CHECK GITHUB UPDATES"
+            android:textColor="@color/jarvis_green"
+            android:textSize="11sp"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/jarvis_green" />
+
+        <TextView
+            android:id="@+id/tvVersion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="center"
+            android:text="Jarvis v1.0.0"
+            android:textColor="@color/jarvis_text_dim"
+            android:textSize="11sp" />
+
+    </LinearLayout>
+</ScrollView>

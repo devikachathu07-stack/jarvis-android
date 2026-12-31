@@ -1,0 +1,55 @@
+# Jarvis — Offline Voice Assistant & Full Control Ball (Android)
+
+**Jarvis** is an English offline Android voice assistant combined with a floating **Full Control Ball** overlay. Control your phone hands-free or with one tap, and ship repeated updates directly from GitHub Releases as downloadable APKs.
+
+## Features
+
+- **Floating Control Ball & Quick Panel**
+  - Draggable Arc-reactor style floating bubble with edge snapping, customizable size & opacity, haptic feedback
+  - Tap for a full dark Quick Control Panel; long-press or double-tap to speak immediately
+  - System navigation: Back, Home, Recents, Notifications, Quick Settings, Lock Screen, Screenshot, Power Menu
+  - 4-Way Screen Swipe pad (Up / Down / Left / Right)
+  - Device toggles: Flashlight, Volume +/-, Mute, Brightness +/-, Wi-Fi panel, Bluetooth settings
+- **100% Offline English Voice Engine**
+  - Uses Android's `SpeechRecognizer` with `EXTRA_PREFER_OFFLINE` + offline English `TextToSpeech`
+  - Built-in text command simulator inside the app for instant testing
+- **Voice Commands Supported**
+  - **Phone Calls**: `"Call Mom"`, `"Make a call to John"`, `"Phone 0771234567"`
+  - **WhatsApp**: `"Open WhatsApp"`, `"Send WhatsApp message to John saying hello"`, `"Read WhatsApp messages"`, `"Read message from John"`, `"Clear WhatsApp messages"`
+  - **YouTube**: `"Open YouTube"`, `"Search YouTube for music"`, `"Play first video"`, `"Play second video"`, `"Play cricket video"`
+  - **Screen Control & 4-Way Swipes**: `"Swipe left"`, `"Swipe right"`, `"Scroll down"`, `"Scroll up"`, `"Next page"`, `"Previous page"`, `"Click Subscribe"`, `"Type hello world"`
+  - **Time, Date, Alarms & Timers**: `"What time is it?"`, `"What is the date?"`, `"Set alarm for 7 AM"`, `"Set alarm in 20 minutes"`, `"Set timer for 5 minutes"`
+  - **Hardware & System**: `"Flashlight on/off"`, `"Volume up/down"`, `"Set volume to 50"`, `"Brightness up/down"`, `"Mute/Unmute"`, `"Battery level"`, `"Go back"`, `"Go home"`, `"Lock screen"`, `"Take screenshot"`
+  - **App Launcher**: `"Open <any installed app>"`
+- **GitHub APK Auto-Update Support**
+  - GitHub Actions workflow (`.github/workflows/build-apk.yml`) automatically runs unit tests, builds `Jarvis-vX.Y.Z.apk`, and publishes it to **GitHub Releases** on every version tag (`v*`) or manual workflow run.
+  - Inside Jarvis, tap **Check GitHub Updates** (uses optional `INTERNET` permission only on manual tap; core voice & control remain 100% offline).
+
+## Required Android Permissions
+
+Enable these directly from the Jarvis dashboard:
+1. **Display Over Other Apps** — Floating control ball overlay
+2. **Accessibility Service** — Navigation buttons, 4-way swipes, YouTube video tap, WhatsApp auto-send
+3. **Notification Access** — Read incoming WhatsApp messages offline
+4. **Microphone, Contacts, Phone & Notifications** — Voice input & calling contacts by name
+5. **Modify System Settings** — Brightness control
+
+> Tip: Tap **Download Offline English Pack** inside Jarvis to ensure offline speech recognition works with no internet connection.
+
+## How to Build & Ship Updates via GitHub
+
+1. Push your changes to `main` — GitHub Actions compiles and uploads `Jarvis-APK` as an artifact.
+2. Bump `versionCode` and `versionName` in `app/build.gradle.kts`, then push a tag:
+   ```bash
+   git tag v1.0.1
+   git push origin v1.0.1
+   ```
+3. GitHub Actions automatically builds and attaches `Jarvis-v1.0.1.apk` to **Releases**.
+4. On your phone, open Jarvis and tap **Check GitHub Updates** to download and install the new APK over the old version.
+
+## Local Build
+
+```bash
+gradle testDebugUnitTest assembleDebug
+```
+Output APK: `app/build/outputs/apk/debug/app-debug.apk`

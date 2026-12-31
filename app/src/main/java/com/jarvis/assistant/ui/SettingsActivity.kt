@@ -1,0 +1,123 @@
+package com.jarvis.assistant.ui
+
+import android.content.Intent
+import android.os.Bundle
+import android.widget.SeekBar
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.databinding.ActivitySettingsBinding
+import com.jarvis.assistant.service.FloatingBallService
+import com.jarvis.assistant.util.DeviceControlHelper
+
+class SettingsActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivitySettingsBinding
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivitySettingsBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        val prefs = JarvisApp.instance.prefs
+
+        binding.toolbarSettings.setNavigationOnClickListener { finish() }
+
+        // Ball size slider (44dp - 84dp)
+        binding.seekSize.max = 40
+        binding.seekSize.progress = prefs.ballSizeDp - 44
+        binding.tvSizeValue.text = "${prefs.ballSizeDp} dp"
+        binding.seekSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val dpVal = 44 + progress
+                prefs.ballSizeDp = dpVal
+                binding.tvSizeValue.text = "$dpVal dp"
+                notifyServiceRefresh()
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        // Ball opacity slider (35% - 100%)
+        binding.seekOpacity.max = 65
+        binding.seekOpacity.progress = prefs.ballOpacityPercent - 35
+        binding.tvOpacityValue.text = "${prefs.ballOpacityPercent}%"
+        binding.seekOpacity.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val pct = 35 + progress
+                prefs.ballOpacityPercent = pct
+                binding.tvOpacityValue.text = "$pct%"
+                notifyServiceRefresh()
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        // Toggles
+        binding.switchSnap.isChecked = prefs.snapToEdge
+        binding.switchSnap.setOnCheckedChangeListener { _, checked ->
+            prefs.snapToEdge = checked
+        }
+
+        binding.switchTts.isChecked = prefs.ttsEnabled
+        binding.switchTts.setOnCheckedChangeListener { _, checked ->
+            prefs.ttsEnabled = checked
+        }
+
+        binding.switchOffline.isChecked = prefs.preferOfflineSpeech
+        binding.switchOffline.setOnCheckedChangeListener { _, checked ->
+            prefs.preferOfflineSpeech = checked
+        }
+
+        binding.switchAutoSendWa.isChecked = prefs.autoSendWhatsApp
+        binding.switchAutoSendWa.setOnCheckedChangeListener { _, checked ->
+            prefs.autoSendWhatsApp = checked
+        }
+
+        binding.switchDoubleTap.isChecked = prefs.doubleTapVoice
+        binding.switchDoubleTap.setOnCheckedChangeListener { _, checked ->
+            prefs.doubleTapVoice = checked
+        }
+
+        binding.switchLongPress.isChecked = prefs.longPressVoice
+        binding.switchLongPress.setOnCheckedChangeListener { _, checked ->
+            prefs.longPressVoice = checked
+        }
+
+        binding.switchHaptic.isChecked = prefs.hapticFeedback
+        binding.switchHaptic.setOnCheckedChangeListener { _, checked ->
+            prefs.hapticFeedback = checked
+        }
+
+        binding.switchBoot.isChecked = prefs.autoStartOnBoot
+        binding.switchBoot.setOnCheckedChangeListener { _, checked ->
+            prefs.autoStartOnBoot = checked
+        }
+
+        // GitHub repo slug for APK updates
+        binding.etGithubRepo.setText(prefs.githubRepo)
+        binding.btnSaveRepo.setOnClickListener {
+            val slug = binding.etGithubRepo.text?.toString()?.trim().orEmpty()
+            if (slug.contains("/")) {
+                prefs.githubRepo = slug
+                Toast.makeText(this, "Saved GitHub repo: $slug", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Use format: owner/repo", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        binding.btnDownloadOfflineVoice.setOnClickListener {
+            DeviceControlHelper.openOfflineSpeechSettings(this)
+        }
+    }
+
+    private fun notifyServiceRefresh() {
+        FloatingBallService.instance?.let {
+            startService(
+                Intent(this, FloatingBallService::class.java).apply {
+                    action = FloatingBallService.ACTION_REFRESH
+                }
+            )
+        }
+    }
+}
