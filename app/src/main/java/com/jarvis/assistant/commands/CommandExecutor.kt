@@ -27,7 +27,9 @@ class CommandExecutor(
     private val onHideBall: (() -> Unit)? = null,
     private val onClosePanel: (() -> Unit)? = null,
     private val onGoSleep: (() -> Unit)? = null,
-    private val onWakeUp: (() -> Unit)? = null
+    private val onWakeUp: (() -> Unit)? = null,
+    private val onClapFinderChange: ((Boolean) -> Unit)? = null,
+    private val onThemeChanged: ((String) -> Unit)? = null
 ) {
 
     fun execute(command: VoiceCommand): CommandResult {
@@ -185,6 +187,92 @@ class CommandExecutor(
             VoiceCommand.DrivingModeOff -> {
                 val msg = com.jarvis.assistant.util.DrivingModeHelper.deactivateDrivingMode(prefs)
                 CommandResult(true, msg)
+            }
+            VoiceCommand.EmergencySos -> {
+                val msg = com.jarvis.assistant.util.EmergencySosHelper.triggerSos(context, prefs)
+                CommandResult(true, msg, closePanel = true)
+            }
+            VoiceCommand.StopSos -> {
+                val msg = com.jarvis.assistant.util.EmergencySosHelper.stopSos(context)
+                CommandResult(true, msg)
+            }
+            VoiceCommand.GuardModeOn -> {
+                val msg = com.jarvis.assistant.util.GuardModeManager.arm(context)
+                CommandResult(true, msg, closePanel = true)
+            }
+            VoiceCommand.GuardModeOff -> {
+                val msg = com.jarvis.assistant.util.GuardModeManager.disarm(context)
+                CommandResult(true, msg)
+            }
+            VoiceCommand.ClapFinderOn -> {
+                onClapFinderChange?.invoke(true)
+                val msg = com.jarvis.assistant.util.ClapFinderManager.start(context) {
+                    onClapFinderChange?.invoke(false)
+                }
+                CommandResult(true, msg, closePanel = true)
+            }
+            VoiceCommand.ClapFinderOff -> {
+                val msg = com.jarvis.assistant.util.ClapFinderManager.stop()
+                onClapFinderChange?.invoke(false)
+                CommandResult(true, msg)
+            }
+            VoiceCommand.ReadScreen -> handleReadScreen()
+            VoiceCommand.CopyPhoneFromScreen -> handleCopyPhoneFromScreen()
+            VoiceCommand.NoteFromScreen -> handleNoteFromScreen()
+            is VoiceCommand.TakePhoto -> handleTakePhoto(command.selfie)
+            is VoiceCommand.ReplyWhatsApp -> {
+                val (ok, msg) = NotificationRepository.sendQuickReply(context, command.senderFilter, command.message)
+                CommandResult(ok, msg)
+            }
+            is VoiceCommand.AutoScrollStart -> {
+                onClosePanel?.invoke()
+                val msg = com.jarvis.assistant.util.AutoScrollManager.start(command.speed)
+                CommandResult(true, msg, closePanel = true)
+            }
+            VoiceCommand.AutoScrollStop -> {
+                val msg = com.jarvis.assistant.util.AutoScrollManager.stop()
+                CommandResult(true, msg)
+            }
+            is VoiceCommand.AddNote -> {
+                com.jarvis.assistant.data.NotesRepository.addNote(context, command.text)
+                CommandResult(true, "Saved note: ${command.text}")
+            }
+            VoiceCommand.ReadNotes -> {
+                val notes = com.jarvis.assistant.data.NotesRepository.getNotes(context).take(5)
+                if (notes.isEmpty()) {
+                    CommandResult(true, "You have no saved notes.")
+                } else {
+                    val spoken = buildString {
+                        append("You have ${notes.size} recent notes. ")
+                        notes.forEachIndexed { idx, n -> append("Note ${idx + 1}: ${n.text}. ") }
+                    }.trim()
+                    CommandResult(true, spoken)
+                }
+            }
+            VoiceCommand.DeleteLastNote -> {
+                val removed = com.jarvis.assistant.data.NotesRepository.deleteLastNote(context)
+                if (removed != null) CommandResult(true, "Deleted note: ${removed.text}")
+                else CommandResult(true, "No notes to delete.")
+            }
+            VoiceCommand.ClearNotes -> {
+                com.jarvis.assistant.data.NotesRepository.clearAll(context)
+                CommandResult(true, "All notes cleared.")
+            }
+            is VoiceCommand.SetReminder -> {
+                val ok = com.jarvis.assistant.util.PowerEventsReceiver.scheduleReminder(
+                    context, command.minutes * 60_000L, command.text
+                )
+                val unit = if (command.minutes == 1) "minute" else "minutes"
+                if (ok) CommandResult(true, "Okay, I will remind you in ${command.minutes} $unit to ${command.text}.")
+                else CommandResult(false, "Could not schedule reminder.")
+            }
+            is VoiceCommand.Calculate -> CommandResult(true, command.resultText)
+            is VoiceCommand.RunMacro -> handleRunMacro(command.name)
+            VoiceCommand.MorningBriefing -> handleMorningBriefing()
+            is VoiceCommand.SetTheme -> {
+                prefs.ballTheme = command.theme
+                onThemeChanged?.invoke(command.theme)
+                CommandResult(true, "Switched Jarvis theme to ${command.theme}.")
             }
             VoiceCommand.Identity -> CommandResult(
                 true,
@@ -478,5 +566,97 @@ class CommandExecutor(
             enable
         }
         return CommandResult(true, if (state) "Flashlight turned on." else "Flashlight turned off.")
+    }
+
+    private fun handleReadScreen(): CommandResult {
+        val service = VoiceControlAccessibilityService.instance
+            ?: return CommandResult(false, "Enable Accessibility Service to read the screen.")
+        onClosePanel?.invoke()
+        val text = service.extractVisibleScreenText(900)
+        return if (text.isNotBlank()) {
+            CommandResult(true, text, closePanel = true)
+        } else {
+            CommandResult(false, "No readable text found on this screen.")
+        }
+    }
+
+    private fun handleCopyPhoneFromScreen(): CommandResult {
+        val service = VoiceControlAccessibilityService.instance
+            ?: return CommandResult(false, "Enable Accessibility Service to read the screen.")
+        val text = service.extractVisibleScreenText(2500)
+        val match = Regex("(\\+?\\d[\\d\\s\\-]{7,14}\\d)").find(text)
+            ?: return CommandResult(false, "No phone number found on this screen.")
+        val cleanNum = match.value.trim()
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("Phone Number", cleanNum))
+        return CommandResult(true, "Copied phone number $cleanNum to clipboard.")
+    }
+
+    private fun handleNoteFromScreen(): CommandResult {
+        val service = VoiceControlAccessibilityService.instance
+            ?: return CommandResult(false, "Enable Accessibility Service to save screen text.")
+        val text = service.extractVisibleScreenText(600)
+        return if (text.isNotBlank()) {
+            com.jarvis.assistant.data.NotesRepository.addNote(context, text)
+            CommandResult(true, "Saved visible screen text as a note.")
+        } else {
+            CommandResult(false, "No text found on screen to save.")
+        }
+    }
+
+    private fun handleTakePhoto(selfie: Boolean): CommandResult {
+        val intent = Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+            if (selfie) {
+                putExtra("android.intent.extras.CAMERA_FACING", 1)
+                putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+                putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+            }
+        }
+        val ok = DeviceControlHelper.safeStartActivity(context, intent)
+        if (!ok) return CommandResult(false, "Could not open camera app.")
+
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        h.postDelayed({
+            com.jarvis.assistant.JarvisApp.instance.tts.speak("Three, two, one, cheese!", flush = true)
+        }, 1200L)
+        h.postDelayed({
+            VoiceControlAccessibilityService.instance?.clickCameraShutter()
+        }, 3800L)
+
+        return CommandResult(
+            true,
+            if (selfie) "Opening selfie camera. Taking photo in 3 seconds." else "Opening camera. Taking photo in 3 seconds.",
+            speak = true,
+            closePanel = true
+        )
+    }
+
+    private fun handleRunMacro(name: String): CommandResult {
+        val macro = com.jarvis.assistant.data.MacroRepository.findMacro(context, name)
+            ?: return CommandResult(false, "No macro named $name. Add macros in Jarvis Settings.")
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        macro.steps.forEachIndexed { idx, stepText ->
+            h.postDelayed({
+                val stepCmd = CommandProcessor.parse(stepText)
+                if (stepCmd !is VoiceCommand.RunMacro) {
+                    execute(stepCmd)
+                }
+            }, idx * 900L)
+        }
+        return CommandResult(true, "Running macro ${macro.name} with ${macro.steps.size} steps.", closePanel = true)
+    }
+
+    private fun handleMorningBriefing(): CommandResult {
+        val time = SimpleDateFormat("h:mm a", Locale.US).format(Date())
+        val date = SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date())
+        val (pct, charging) = DeviceControlHelper.getBatteryInfo(context)
+        val waCount = NotificationRepository.getCount()
+        val notesCount = com.jarvis.assistant.data.NotesRepository.getNotes(context).size
+        val batteryText = if (pct >= 0) {
+            "Battery is at $pct percent" + if (charging) " and charging." else "."
+        } else ""
+        val waText = if (waCount > 0) "You have $waCount cached WhatsApp messages." else "No unread WhatsApp messages."
+        val notesText = if (notesCount > 0) "You have $notesCount saved notes." else "You have no saved notes."
+        return CommandResult(true, "Good day! It is $time on $date. $batteryText $waText $notesText")
     }
 }

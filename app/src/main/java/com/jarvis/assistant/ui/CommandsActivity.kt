@@ -80,6 +80,22 @@ class CommandsActivity : AppCompatActivity() {
             appendLine("HYBRID AI BRAIN (OPTIONAL ONLINE GEMINI)")
             appendLine("• \"Jarvis, explain gravity simply\"")
             appendLine("• \"Jarvis, write a birthday wish for my friend\"")
+            appendLine()
+            appendLine("OFFLINE POWER TOOLS (v2.0.0)")
+            appendLine("• \"Emergency SOS\" / \"Stop SOS\"")
+            appendLine("• \"Guard mode\" / \"Stop guard mode\"")
+            appendLine("• \"Clap finder\" / \"Stop clap finder\"")
+            appendLine("• \"Morning briefing\"")
+            appendLine("• \"Read this screen\" / \"Copy phone number from screen\"")
+            appendLine("• \"Take note of this screen\"")
+            appendLine("• \"Take a selfie\" / \"Take photo\"")
+            appendLine("• \"Reply <message>\" / \"Reply to John <message>\"")
+            appendLine("• \"Auto scroll\" / \"Auto scroll slow\" / \"Stop scrolling\"")
+            appendLine("• \"Remember <note>\" / \"Read my notes\" / \"Delete last note\"")
+            appendLine("• \"Remind me in 15 minutes to <task>\"")
+            appendLine("• \"15 percent of 8500\" / \"1250 times 18\" / \"5 miles to km\"")
+            appendLine("• \"Run macro <name>\"")
+            appendLine("• \"Theme cyan / crimson / emerald / stealth\"")
         }
     }
 }

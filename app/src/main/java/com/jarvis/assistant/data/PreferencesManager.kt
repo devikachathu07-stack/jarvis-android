@@ -60,6 +60,22 @@ class PreferencesManager(context: Context) {
         get() = prefs.getBoolean(KEY_DRIVING_MODE_ACTIVE, false)
         set(value) = prefs.edit().putBoolean(KEY_DRIVING_MODE_ACTIVE, value).apply()
 
+    var emergencyContact: String
+        get() = prefs.getString(KEY_EMERGENCY_CONTACT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_EMERGENCY_CONTACT, value.trim()).apply()
+
+    var ballTheme: String
+        get() = prefs.getString(KEY_BALL_THEME, "cyan") ?: "cyan"
+        set(value) = prefs.edit().putString(KEY_BALL_THEME, value.lowercase()).apply()
+
+    var ambientPowerRules: Boolean
+        get() = prefs.getBoolean(KEY_AMBIENT_POWER_RULES, true)
+        set(value) = prefs.edit().putBoolean(KEY_AMBIENT_POWER_RULES, value).apply()
+
+    var guardModeArmed: Boolean
+        get() = prefs.getBoolean(KEY_GUARD_MODE_ARMED, false)
+        set(value) = prefs.edit().putBoolean(KEY_GUARD_MODE_ARMED, value).apply()
+
     var ballX: Int
         get() = prefs.getInt(KEY_BALL_X, -1)
         set(value) = prefs.edit().putInt(KEY_BALL_X, value).apply()
@@ -112,6 +128,10 @@ class PreferencesManager(context: Context) {
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
         private const val KEY_CAR_BT_NAME = "car_bt_name"
         private const val KEY_DRIVING_MODE_ACTIVE = "driving_mode_active"
+        private const val KEY_EMERGENCY_CONTACT = "emergency_contact"
+        private const val KEY_BALL_THEME = "ball_theme"
+        private const val KEY_AMBIENT_POWER_RULES = "ambient_power_rules"
+        private const val KEY_GUARD_MODE_ARMED = "guard_mode_armed"
         private const val KEY_BALL_X = "ball_x"
         private const val KEY_BALL_Y = "ball_y"
         private const val KEY_BALL_RUNNING = "ball_running"

@@ -52,6 +52,119 @@ object CommandProcessor {
             return VoiceCommand.DrivingModeOn
         }
 
+        // 1b. Jarvis v2.0.0 Emergency SOS, Guard Mode, Clap Finder & Briefing
+        if (Regex("\\b(stop sos|cancel sos|sos off|stop emergency)\\b").containsMatchIn(text)) {
+            return VoiceCommand.StopSos
+        }
+        if (Regex("\\b(emergency sos|trigger sos|help me sos|sos alert|emergency alert|sos)\\b").containsMatchIn(text)) {
+            return VoiceCommand.EmergencySos
+        }
+        if (Regex("\\b(stop guard mode|guard mode off|disable guard mode|disarm guard|turn off guard mode|disarm)\\b").containsMatchIn(text)) {
+            return VoiceCommand.GuardModeOff
+        }
+        if (Regex("\\b(guard mode|start guard mode|arm guard|anti theft|protect my phone|security mode)\\b").containsMatchIn(text)) {
+            return VoiceCommand.GuardModeOn
+        }
+        if (Regex("\\b(stop clap finder|clap finder off|disable clap finder)\\b").containsMatchIn(text)) {
+            return VoiceCommand.ClapFinderOff
+        }
+        if (Regex("\\b(clap finder|find my phone mode|start clap finder|enable clap finder|listen for claps)\\b").containsMatchIn(text)) {
+            return VoiceCommand.ClapFinderOn
+        }
+        if (Regex("\\b(morning briefing|daily briefing|my briefing|status report|full status)\\b").containsMatchIn(text)) {
+            return VoiceCommand.MorningBriefing
+        }
+
+        // 1c. Themes (Cyan / Crimson / Emerald / Stealth)
+        Regex("\\b(?:change|set|switch)?\\s*(?:theme|color|colour)\\s+(?:to\\s+)?(cyan|blue|crimson|red|iron man|emerald|green|matrix|stealth|dark|black)\\b").find(text)?.let {
+            val raw = it.groupValues[1]
+            val mapped = when (raw) {
+                "crimson", "red", "iron man" -> "crimson"
+                "emerald", "green", "matrix" -> "emerald"
+                "stealth", "dark", "black" -> "stealth"
+                else -> "cyan"
+            }
+            return VoiceCommand.SetTheme(mapped)
+        }
+
+        // 1d. Offline Screen Reader, Copy Phone Number & Note from Screen
+        if (Regex("\\b(copy phone number|copy number from screen|grab phone number|extract phone number|find phone number)\\b").containsMatchIn(text)) {
+            return VoiceCommand.CopyPhoneFromScreen
+        }
+        if (Regex("\\b(take note of this screen|save this screen|note this screen|bookmark screen)\\b").containsMatchIn(text)) {
+            return VoiceCommand.NoteFromScreen
+        }
+        if (Regex("\\b(read this screen|read screen|read page|read aloud|read what is on screen|whats on screen|what's on screen)\\b").containsMatchIn(text)) {
+            return VoiceCommand.ReadScreen
+        }
+
+        // 1e. Hands-free Voice Camera & Selfie
+        if (Regex("\\b(take a selfie|take selfie|selfie time|open selfie)\\b").containsMatchIn(text)) {
+            return VoiceCommand.TakePhoto(selfie = true)
+        }
+        if (Regex("\\b(take a photo|take photo|take a picture|take picture|cheese|capture photo)\\b").containsMatchIn(text)) {
+            return VoiceCommand.TakePhoto(selfie = false)
+        }
+
+        // 1f. Auto-Scroller
+        if (Regex("\\b(stop scrolling|stop auto scroll|auto scroll off|stop scroll)\\b").containsMatchIn(text)) {
+            return VoiceCommand.AutoScrollStop
+        }
+        if (Regex("\\b(auto scroll|start scrolling|keep scrolling|scroll automatically)\\b").containsMatchIn(text)) {
+            val speed = when {
+                text.contains("slow") -> "slow"
+                text.contains("fast") -> "fast"
+                else -> "normal"
+            }
+            return VoiceCommand.AutoScrollStart(speed)
+        }
+
+        // 1g. Offline Voice Notes & Reminders
+        if (Regex("\\b(clear notes|delete all notes|clear my notes)\\b").containsMatchIn(text)) {
+            return VoiceCommand.ClearNotes
+        }
+        if (Regex("\\b(delete last note|remove last note)\\b").containsMatchIn(text)) {
+            return VoiceCommand.DeleteLastNote
+        }
+        if (Regex("\\b(read my notes|read notes|show my notes|what are my notes|my notes)\\b").containsMatchIn(text)) {
+            return VoiceCommand.ReadNotes
+        }
+        Regex("^(?:remember\\s+(?:to\\s+|that\\s+)?|add\\s+(?:a\\s+)?note\\s+|take\\s+(?:a\\s+)?note\\s+|save\\s+(?:a\\s+)?note\\s+|note\\s+)(.+)$").find(text)?.let {
+            val note = it.groupValues[1].trim()
+            if (note.isNotEmpty() && !note.startsWith("of this screen")) {
+                return VoiceCommand.AddNote(note)
+            }
+        }
+        Regex("^remind\\s+me\\s+in\\s+(\\d+)\\s*(hour|hours|hr|hrs|minute|minutes|min|mins)\\s+(?:to\\s+)?(.+)$").find(text)?.let {
+            val amt = it.groupValues[1].toIntOrNull() ?: return@let
+            val unit = it.groupValues[2]
+            val task = it.groupValues[3].trim()
+            val mins = if (unit.startsWith("h")) amt * 60 else amt
+            if (mins > 0 && task.isNotEmpty()) return VoiceCommand.SetReminder(mins, task)
+        }
+
+        // 1h. Hands-free WhatsApp Instant Reply (RemoteInput)
+        Regex("^reply\\s+to\\s+(.+?)\\s+(?:saying|say|that|:)\\s+(.+)$").find(text)?.let {
+            val sender = it.groupValues[1].trim()
+            val msg = it.groupValues[2].trim()
+            if (sender.isNotEmpty() && msg.isNotEmpty()) return VoiceCommand.ReplyWhatsApp(sender, msg)
+        }
+        Regex("^(?:reply|quick reply)\\s+(?:saying|say|that|:)?\\s*(.+)$").find(text)?.let {
+            val msg = it.groupValues[1].trim()
+            if (msg.isNotEmpty()) return VoiceCommand.ReplyWhatsApp(null, msg)
+        }
+
+        // 1i. Offline Calculator & Unit Converter
+        com.jarvis.assistant.util.OfflineMathHelper.tryEvaluate(text)?.let { ans ->
+            return VoiceCommand.Calculate(ans)
+        }
+
+        // 1j. Custom Offline Macro / Routine runner
+        Regex("^(?:run|execute|start)\\s+(?:macro|routine)\\s+(.+)$").find(text)?.let {
+            val name = it.groupValues[1].trim()
+            if (name.isNotEmpty()) return VoiceCommand.RunMacro(name)
+        }
+
         // 2. Time & Date
         if (Regex("\\b(time and date|date and time)\\b").containsMatchIn(text)) {
             return VoiceCommand.TellTimeAndDate

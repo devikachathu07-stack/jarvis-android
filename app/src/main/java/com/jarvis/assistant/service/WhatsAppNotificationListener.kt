@@ -60,6 +60,15 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             )
         )
 
+        // Save notification RemoteInput reply action for hands-free reply without opening WhatsApp
+        notification.actions?.forEach { action ->
+            val ri = action.remoteInputs?.firstOrNull()
+            val pi = action.actionIntent
+            if (ri != null && pi != null) {
+                NotificationRepository.saveReplyAction(cleanSender, pi, ri)
+            }
+        }
+
         // Hands-free auto-read while Driving Mode is active
         try {
             val app = com.jarvis.assistant.JarvisApp.instance

@@ -325,6 +325,47 @@ class VoiceControlAccessibilityService : AccessibilityService() {
         return null
     }
 
+    fun extractVisibleScreenText(maxChars: Int = 900): String {
+        val root = rootInActiveWindow ?: return ""
+        val seen = LinkedHashSet<String>()
+
+        fun collect(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 25) return
+            if (node.isVisibleToUser) {
+                val t = node.text?.toString()?.trim().orEmpty()
+                val d = node.contentDescription?.toString()?.trim().orEmpty()
+                if (t.length >= 2) seen.add(t)
+                else if (d.length >= 3) seen.add(d)
+            }
+            for (i in 0 until node.childCount) {
+                collect(node.getChild(i), depth + 1)
+            }
+        }
+        collect(root, 0)
+        return seen.joinToString(". ").take(maxChars).trim()
+    }
+
+    fun clickCameraShutter(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val shutterLabels = listOf("shutter", "take photo", "take picture", "capture", "photo")
+        val node = findNode(root) { n ->
+            val desc = n.contentDescription?.toString()?.trim()?.lowercase(Locale.US).orEmpty()
+            val text = n.text?.toString()?.trim()?.lowercase(Locale.US).orEmpty()
+            n.isVisibleToUser && n.isClickable && shutterLabels.any { lbl -> desc.contains(lbl) || text == lbl }
+        }
+        return if (node != null) {
+            node.performAction(AccessibilityNodeInfo.ACTION_CLICK) || tapNodeCenter(node)
+        } else {
+            // Fallback: tap standard bottom-center shutter area
+            val dm = resources.displayMetrics
+            val path = Path().apply {
+                moveTo(dm.widthPixels * 0.5f, dm.heightPixels * 0.86f)
+            }
+            val stroke = GestureDescription.StrokeDescription(path, 0L, 60L)
+            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        }
+    }
+
     companion object {
         @Volatile
         var instance: VoiceControlAccessibilityService? = null

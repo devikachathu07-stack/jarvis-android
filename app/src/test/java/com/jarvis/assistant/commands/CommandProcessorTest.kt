@@ -129,4 +129,31 @@ class CommandProcessorTest {
         assertEquals(VoiceCommand.DrivingModeOn, CommandProcessor.parse("start driving mode"))
         assertEquals(VoiceCommand.DrivingModeOff, CommandProcessor.parse("exit driving mode"))
     }
+
+    @Test
+    fun testV2OfflinePowerCommands() {
+        assertEquals(VoiceCommand.EmergencySos, CommandProcessor.parse("emergency sos"))
+        assertEquals(VoiceCommand.StopSos, CommandProcessor.parse("stop sos"))
+        assertEquals(VoiceCommand.GuardModeOn, CommandProcessor.parse("guard mode"))
+        assertEquals(VoiceCommand.GuardModeOff, CommandProcessor.parse("stop guard mode"))
+        assertEquals(VoiceCommand.ClapFinderOn, CommandProcessor.parse("clap finder"))
+        assertEquals(VoiceCommand.ReadScreen, CommandProcessor.parse("read this screen"))
+        assertEquals(VoiceCommand.CopyPhoneFromScreen, CommandProcessor.parse("copy phone number from screen"))
+        assertEquals(VoiceCommand.NoteFromScreen, CommandProcessor.parse("take note of this screen"))
+        assertEquals(VoiceCommand.TakePhoto(selfie = true), CommandProcessor.parse("take a selfie"))
+        assertEquals(VoiceCommand.TakePhoto(selfie = false), CommandProcessor.parse("take photo"))
+        assertEquals(VoiceCommand.ReplyWhatsApp("john", "on my way"), CommandProcessor.parse("reply to john saying on my way"))
+        assertEquals(VoiceCommand.ReplyWhatsApp(null, "okay thanks"), CommandProcessor.parse("reply okay thanks"))
+        assertEquals(VoiceCommand.AutoScrollStart("slow"), CommandProcessor.parse("auto scroll slow"))
+        assertEquals(VoiceCommand.AutoScrollStop, CommandProcessor.parse("stop scrolling"))
+        assertEquals(VoiceCommand.AddNote("buy milk"), CommandProcessor.parse("remember to buy milk"))
+        assertEquals(VoiceCommand.ReadNotes, CommandProcessor.parse("read my notes"))
+        assertEquals(VoiceCommand.SetReminder(15, "check the stove"), CommandProcessor.parse("remind me in 15 minutes to check the stove"))
+        assertEquals(VoiceCommand.MorningBriefing, CommandProcessor.parse("morning briefing"))
+        assertEquals(VoiceCommand.RunMacro("night"), CommandProcessor.parse("run macro night"))
+        assertEquals(VoiceCommand.SetTheme("crimson"), CommandProcessor.parse("change theme to iron man"))
+        assertTrue(CommandProcessor.parse("15 percent of 8000") is VoiceCommand.Calculate)
+        assertTrue(CommandProcessor.parse("5 miles to km") is VoiceCommand.Calculate)
+        assertTrue(CommandProcessor.parse("125 times 8") is VoiceCommand.Calculate)
+    }
 }

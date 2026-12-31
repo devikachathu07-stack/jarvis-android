@@ -19,6 +19,18 @@
   - Say **`"go sleep"`** to pause command execution (bubble dims with an amber ring)
   - **Tap the sleeping bubble** or say **`"wake up"`** anytime (even if the bubble is hidden in standby!) to bring the bubble onto screen and resume listening
   - Built-in text command simulator inside the app for instant testing
+- **Ultimate Offline Power Suite (v2.0.0)**
+  - **Emergency SOS Beacon**: `"emergency sos"` sends offline SMS with satellite GPS coordinates + Morse SOS flashlight + loud alarm siren (`"stop sos"` to cancel)
+  - **Anti-Theft Guard Mode**: `"guard mode"` arms accelerometer motion + charger unplug alarm with strobe torch and spoken warning
+  - **Clap Finder (Offline Audio DSP)**: `"clap finder"` listens for a double-clap to flash torch and speak `"I am right here!"`
+  - **Offline Screen Reader & Smart Extractor**: `"read this screen"`, `"copy phone number from screen"`, `"take note of this screen"`
+  - **Hands-Free Voice Camera**: `"take a selfie"` / `"take photo"` with spoken `"3, 2, 1, cheese!"` countdown & auto-shutter
+  - **Hands-Free WhatsApp Instant Reply (`RemoteInput`)**: `"reply <message>"` / `"reply to John <message>"` without opening WhatsApp
+  - **Auto-Scroller**: `"auto scroll"` / `"auto scroll slow"` / `"auto scroll fast"` / `"stop scrolling"`
+  - **Offline Voice Notes, Reminders, Calculator & Unit Converter**: `"remember buy milk"`, `"read my notes"`, `"remind me in 15 minutes to check the stove"`, `"15 percent of 8500"`, `"5 miles to km"`
+  - **Custom Multi-Step Macros & Morning Briefing**: create chained voice routines in Settings and run `"run macro <name>"` or `"morning briefing"`
+  - **Live Voice Waveform Pulse & 4 HUD Themes**: ball reacts live to voice loudness + **Cyan / Crimson / Emerald / Stealth** themes
+  - **Smart Power & Battery Rules**: spoken alerts on charger connect/disconnect and low battery brightness saver
 - **Voice Commands Supported**
   - **Phone Calls**: `"Call Mom"`, `"Make a call to John"`, `"Phone 0771234567"`
   - **WhatsApp**: `"Open WhatsApp"`, `"Send WhatsApp message to John saying hello"`, `"Read WhatsApp messages"`, `"Read message from John"`, `"Clear WhatsApp messages"`

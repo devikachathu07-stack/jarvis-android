@@ -107,6 +107,47 @@ class SettingsActivity : AppCompatActivity() {
             ).show()
         }
 
+        // HUD Ball Themes
+        val applyTheme: (String) -> Unit = { theme ->
+            prefs.ballTheme = theme
+            notifyServiceRefresh()
+            Toast.makeText(this, "Theme switched to ${theme.uppercase()}", Toast.LENGTH_SHORT).show()
+        }
+        binding.btnThemeCyan.setOnClickListener { applyTheme("cyan") }
+        binding.btnThemeCrimson.setOnClickListener { applyTheme("crimson") }
+        binding.btnThemeEmerald.setOnClickListener { applyTheme("emerald") }
+        binding.btnThemeStealth.setOnClickListener { applyTheme("stealth") }
+
+        binding.switchPowerRules.isChecked = prefs.ambientPowerRules
+        binding.switchPowerRules.setOnCheckedChangeListener { _, checked ->
+            prefs.ambientPowerRules = checked
+        }
+
+        binding.etEmergencyContact.setText(prefs.emergencyContact)
+        binding.btnSaveSosContact.setOnClickListener {
+            val num = binding.etEmergencyContact.text?.toString()?.trim().orEmpty()
+            prefs.emergencyContact = num
+            Toast.makeText(
+                this,
+                if (num.isEmpty()) "Emergency contact cleared." else "Saved SOS contact: $num",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        binding.btnSaveMacro.setOnClickListener {
+            val name = binding.etMacroName.text?.toString()?.trim().orEmpty()
+            val rawSteps = binding.etMacroSteps.text?.toString()?.trim().orEmpty()
+            val steps = rawSteps.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (name.isEmpty() || steps.isEmpty()) {
+                Toast.makeText(this, "Enter macro name and comma-separated steps.", Toast.LENGTH_SHORT).show()
+            } else {
+                com.jarvis.assistant.data.MacroRepository.saveMacro(this, name, steps)
+                Toast.makeText(this, "Saved macro \"$name\" (${steps.size} steps)!", Toast.LENGTH_SHORT).show()
+                binding.etMacroName.setText("")
+                binding.etMacroSteps.setText("")
+            }
+        }
+
         binding.switchAutoSendWa.isChecked = prefs.autoSendWhatsApp
         binding.switchAutoSendWa.setOnCheckedChangeListener { _, checked ->
             prefs.autoSendWhatsApp = checked

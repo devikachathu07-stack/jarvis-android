@@ -113,7 +113,18 @@ class FloatingBallService : Service(), VoiceCallback {
             onHideBall = { enterHiddenStandby(announce = false) },
             onClosePanel = { hidePanel() },
             onGoSleep = { enterSleepMode(announce = false) },
-            onWakeUp = { wakeUpFromAnyState(announce = false) }
+            onWakeUp = { wakeUpFromAnyState(announce = false) },
+            onClapFinderChange = { active ->
+                if (active) {
+                    cancelScheduledListening()
+                    voiceManager.stopListening()
+                } else if (prefs.alwaysListenEnabled && currentMode == AssistantMode.ACTIVE) {
+                    scheduleNextListen(delayMs = 800L)
+                }
+            },
+            onThemeChanged = {
+                setBallVisualForMode()
+            }
         )
 
         startAsForeground()
@@ -174,6 +185,8 @@ class FloatingBallService : Service(), VoiceCallback {
         if (instance === this) instance = null
         prefs.ballRunning = false
         serviceScope.cancel()
+        com.jarvis.assistant.util.ClapFinderManager.stop()
+        com.jarvis.assistant.util.AutoScrollManager.stop()
         cancelScheduledListening()
         longPressRunnable?.let { handler.removeCallbacks(it) }
         hideHudRunnable?.let { handler.removeCallbacks(it) }
@@ -210,9 +223,11 @@ class FloatingBallService : Service(), VoiceCallback {
         cancelScheduledListening()
         val r = Runnable {
             if (isStopping) return@Runnable
-            if (JarvisApp.instance.tts.isSpeakingNow || aiBusy) {
-                // Wait briefly until Jarvis finishes speaking/thinking to avoid self-triggering
-                scheduleNextListen(delayMs = 450L)
+            if (JarvisApp.instance.tts.isSpeakingNow || aiBusy ||
+                com.jarvis.assistant.util.ClapFinderManager.isActive
+            ) {
+                // Wait briefly until Jarvis finishes speaking/thinking or Clap Finder stops
+                scheduleNextListen(delayMs = 550L)
                 return@Runnable
             }
             if (!voiceManager.isListening) {
@@ -816,6 +831,15 @@ class FloatingBallService : Service(), VoiceCallback {
         }
     }
 
+    private fun idleRingDrawableForTheme(): Int {
+        return when (prefs.ballTheme) {
+            "crimson" -> R.drawable.bg_ball_ring_crimson
+            "emerald" -> R.drawable.bg_ball_ring_emerald
+            "stealth" -> R.drawable.bg_ball_ring_stealth
+            else -> R.drawable.bg_ball_ring_idle
+        }
+    }
+
     private fun setBallVisualForMode() {
         val view = ballView ?: return
         val icon = view.findViewById<ImageView>(R.id.ivBallIcon)
@@ -827,20 +851,14 @@ class FloatingBallService : Service(), VoiceCallback {
         when (currentMode) {
             AssistantMode.ACTIVE -> {
                 if (voiceManager.isListening) {
-                    ring?.setBackgroundResource(R.drawable.bg_ball_ring_listening)
-                    pulseAnimator = ValueAnimator.ofFloat(1.0f, 1.10f).apply {
-                        duration = 620L
-                        repeatCount = ValueAnimator.INFINITE
-                        repeatMode = ValueAnimator.REVERSE
-                        addUpdateListener { va ->
-                            val s = va.animatedValue as Float
-                            ballView?.scaleX = s
-                            ballView?.scaleY = s
-                        }
-                        start()
-                    }
+                    ring?.setBackgroundResource(
+                        if (prefs.ballTheme == "crimson") R.drawable.bg_ball_ring_crimson
+                        else R.drawable.bg_ball_ring_listening
+                    )
+                    view.scaleX = 1.0f
+                    view.scaleY = 1.0f
                 } else {
-                    ring?.setBackgroundResource(R.drawable.bg_ball_ring_idle)
+                    ring?.setBackgroundResource(idleRingDrawableForTheme())
                     view.scaleX = 1.0f
                     view.scaleY = 1.0f
                 }
@@ -927,7 +945,9 @@ class FloatingBallService : Service(), VoiceCallback {
             VoiceCommand.HideBall,
             VoiceCommand.ClosePanel,
             VoiceCommand.DrivingModeOn,
-            VoiceCommand.DrivingModeOff -> true
+            VoiceCommand.DrivingModeOff,
+            VoiceCommand.EmergencySos,
+            VoiceCommand.StopSos -> true
             else -> false
         }
     }
@@ -1083,7 +1103,13 @@ class FloatingBallService : Service(), VoiceCallback {
     }
 
     override fun onRmsChanged(rmsdB: Float) {
-        // Subtle reactive pulse animation is managed by setBallVisualForMode()
+        if (currentMode != AssistantMode.ACTIVE || isMediaPlaying()) return
+        val view = ballView ?: return
+        // Map typical voice rms (-2dB..12dB) to subtle lively pulse scale (1.00..1.18)
+        val norm = ((rmsdB + 2f) / 14f).coerceIn(0f, 1f)
+        val targetScale = 1.0f + (norm * 0.16f)
+        view.scaleX = targetScale
+        view.scaleY = targetScale
     }
 
     override fun onError(errorCode: Int, message: String) {
