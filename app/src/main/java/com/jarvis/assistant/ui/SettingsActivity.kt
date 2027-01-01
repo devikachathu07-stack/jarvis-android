@@ -182,7 +182,14 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
-        // Jarvis v3.0.0 Iron Man Suite
+        // Jarvis v3.1.0 Iron Man Suite (Optional Extras)
+        prefs.applyV31DefaultsIfNeeded()
+        binding.switchResponsePopup.isChecked = prefs.responsePopupEnabled
+        binding.switchResponsePopup.setOnCheckedChangeListener { _, checked ->
+            prefs.responsePopupEnabled = checked
+            notifyServiceRefresh()
+        }
+
         binding.switchDynamicIsland.isChecked = prefs.dynamicIslandEnabled
         binding.switchDynamicIsland.setOnCheckedChangeListener { _, checked ->
             prefs.dynamicIslandEnabled = checked

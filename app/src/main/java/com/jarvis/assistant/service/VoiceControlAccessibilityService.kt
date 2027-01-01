@@ -124,18 +124,18 @@ class VoiceControlAccessibilityService : AccessibilityService() {
 
         when (direction) {
             SwipeDirection.DOWN -> {
-                // Scroll content down: finger moves bottom -> top
+                // Scroll content down: finger moves bottom -> top (avoid bottom nav/miniplayer!)
                 startX = w * 0.5f
-                startY = h * 0.78f
+                startY = h * 0.72f
                 endX = w * 0.5f
-                endY = h * 0.24f
+                endY = h * 0.22f
             }
             SwipeDirection.UP -> {
-                // Scroll content up: finger moves top -> bottom
+                // Scroll content up: finger moves top -> bottom (avoid status bar/search bar!)
                 startX = w * 0.5f
-                startY = h * 0.24f
+                startY = h * 0.26f
                 endX = w * 0.5f
-                endY = h * 0.78f
+                endY = h * 0.76f
             }
             SwipeDirection.LEFT -> {
                 // Swipe left (next home screen page): finger moves right -> left
@@ -157,59 +157,142 @@ class VoiceControlAccessibilityService : AccessibilityService() {
             moveTo(startX, startY)
             lineTo(endX, endY)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 280L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 200L)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        return dispatchGesture(gesture, null, null)
+        val dispatched = try {
+            dispatchGesture(gesture, null, null)
+        } catch (_: Exception) {
+            false
+        }
+        if (dispatched) return true
+
+        // Fallback: native accessibility scroll on the largest scrollable container (works on YouTube, Chrome, Settings, etc.)
+        if (direction == SwipeDirection.DOWN || direction == SwipeDirection.UP) {
+            val root = rootInActiveWindow ?: return false
+            val scrollable = findLargestScrollable(root) ?: return false
+            val action = if (direction == SwipeDirection.DOWN) {
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            } else {
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            }
+            return scrollable.performAction(action)
+        }
+        return false
+    }
+
+    private fun findLargestScrollable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var best: AccessibilityNodeInfo? = null
+        var bestArea = 0
+        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 20) return
+            if (node.isVisibleToUser && node.isScrollable) {
+                val r = Rect()
+                node.getBoundsInScreen(r)
+                val area = r.width().coerceAtLeast(0) * r.height().coerceAtLeast(0)
+                if (area > bestArea) {
+                    bestArea = area
+                    best = node
+                }
+            }
+            for (i in 0 until node.childCount) {
+                walk(node.getChild(i), depth + 1)
+            }
+        }
+        walk(root, 0)
+        return best
     }
 
     /**
-     * Scans the current YouTube screen's accessibility tree to find visible video cards
-     * and clicks either the Nth visible video (1-based) or the first matching keyword.
+     * Scans the current YouTube screen's accessibility tree (including modern Litho/Compose cards)
+     * to find visible video cards and taps either the Nth visible video (1-based) or matching keyword.
      */
     fun playVisibleYouTubeVideo(index: Int? = null, keyword: String? = null): String? {
         val root = rootInActiveWindow ?: return null
         val dm = resources.displayMetrics
-        val minTop = (dm.heightPixels * 0.10f).toInt()
-        val maxBottom = (dm.heightPixels * 0.92f).toInt()
-        val minWidth = (dm.widthPixels * 0.40f).toInt()
+        val minTop = (dm.heightPixels * 0.08f).toInt()
+        val maxBottom = (dm.heightPixels * 0.90f).toInt()
+        val minWidth = (dm.widthPixels * 0.28f).toInt()
+        val bandPx = (dm.heightPixels * 0.14f).toInt().coerceAtLeast(110)
 
-        val candidates = mutableListOf<Pair<AccessibilityNodeInfo, String>>()
-        val seenRects = mutableSetOf<String>()
+        data class VideoCandidate(
+            val node: AccessibilityNodeInfo,
+            val tapRect: Rect,
+            val label: String,
+            val score: Int
+        )
+
+        val candidates = mutableListOf<VideoCandidate>()
+        val largeThumbnails = mutableListOf<Rect>()
 
         val ignoreExact = setOf(
             "home", "shorts", "subscriptions", "you", "library",
-            "search", "cast", "notifications", "create", "explore",
-            "all", "music", "gaming", "news", "live", "podcasts",
-            "more options", "action menu", "navigate up", "back",
-            "close", "share", "like", "dislike", "comment", "subscribe",
-            "miniplayer", "play video", "pause video", "next video", "previous video"
+            "search", "search youtube", "cast", "notifications", "create", "explore",
+            "all", "music", "gaming", "news", "live", "podcasts", "new to you", "watched",
+            "more options", "action menu", "navigate up", "back", "menu",
+            "close", "share", "like", "dislike", "comment", "comments", "subscribe",
+            "subscribed", "remix", "clip", "download", "save", "thanks",
+            "miniplayer", "play video", "pause video", "next video", "previous video",
+            "voice search", "youtube"
         )
 
         fun collect(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || depth > 28) return
+            if (node == null || depth > 34) return
             if (node.isVisibleToUser) {
                 val rect = Rect()
                 node.getBoundsInScreen(rect)
+
+                // Track large thumbnail/media boxes as a visual fallback
+                if (rect.width() >= (dm.widthPixels * 0.65f).toInt() &&
+                    rect.height() in 140..(dm.heightPixels * 0.45f).toInt() &&
+                    rect.top >= minTop &&
+                    rect.bottom <= maxBottom
+                ) {
+                    val cls = node.className?.toString().orEmpty()
+                    if (cls.contains("Image") || cls.contains("ViewGroup") || node.isClickable) {
+                        largeThumbnails.add(Rect(rect))
+                    }
+                }
+
                 val label = (node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
                     ?: node.text?.toString().orEmpty()).trim()
                 val lower = label.lowercase(Locale.US)
 
-                val looksLikeVideoCard = label.length >= 10 &&
-                    lower !in ignoreExact &&
-                    rect.width() >= minWidth &&
-                    rect.height() >= 70 &&
-                    rect.top >= minTop &&
-                    rect.bottom <= maxBottom &&
-                    !lower.startsWith("search youtube") &&
-                    !lower.startsWith("go to channel")
+                val isNoise = label.length < 8 ||
+                    lower in ignoreExact ||
+                    lower.startsWith("search youtube") ||
+                    lower.startsWith("go to channel") ||
+                    lower.startsWith("action menu") ||
+                    lower.startsWith("more options") ||
+                    lower == "play" || lower == "pause"
 
-                val clickableTarget = findClickableSelfOrParent(node)
-                if (looksLikeVideoCard && clickableTarget != null) {
-                    val key = "${rect.top / 40}_${rect.left / 40}"
-                    if (seenRects.add(key)) {
-                        // Prefer cards containing typical YouTube video metadata or wide clickable bounds
-                        candidates.add(Pair(clickableTarget, label))
+                if (!isNoise &&
+                    rect.width() >= minWidth &&
+                    rect.height() >= 28 &&
+                    rect.top >= minTop &&
+                    rect.bottom <= maxBottom
+                ) {
+                    val card = findClickableCard(node, dm.widthPixels, dm.heightPixels)
+                    val cardRect = Rect()
+                    card.getBoundsInScreen(cardRect)
+                    // Avoid picking giant RecyclerView wrappers or tiny corner icon buttons
+                    val tapRect = if (cardRect.height() in 60..(dm.heightPixels * 0.60f).toInt() &&
+                        cardRect.width() >= (dm.widthPixels * 0.45f).toInt()
+                    ) {
+                        cardRect
+                    } else {
+                        rect
                     }
+
+                    var score = 0
+                    if (lower.contains("view")) score += 4
+                    if (lower.contains("minute") || lower.contains("second") || lower.contains("hour")) score += 4
+                    if (lower.contains("ago") || lower.contains("streamed") || lower.contains("premiered")) score += 3
+                    if (lower.contains("play ")) score += 2
+                    if (label.length > 26) score += 2
+                    if (tapRect.width() >= (dm.widthPixels * 0.70f).toInt()) score += 2
+                    if (card.isClickable && cardRect.height() <= (dm.heightPixels * 0.55f).toInt()) score += 2
+
+                    candidates.add(VideoCandidate(card, tapRect, label, score))
                 }
             }
 
@@ -220,36 +303,65 @@ class VoiceControlAccessibilityService : AccessibilityService() {
 
         collect(root, 0)
 
-        // Sort top-to-bottom visually
-        candidates.sortBy { (node, _) ->
-            val r = Rect()
-            node.getBoundsInScreen(r)
-            r.top
+        // Sort by visual top, then highest video-metadata score
+        val sorted = candidates.sortedWith(compareBy<VideoCandidate> { it.tapRect.top }.thenByDescending { it.score })
+
+        // Deduplicate nodes belonging to the same video card band
+        val uniqueVideos = mutableListOf<VideoCandidate>()
+        for (cand in sorted) {
+            val existingIdx = uniqueVideos.indexOfFirst {
+                kotlin.math.abs(it.tapRect.top - cand.tapRect.top) < bandPx &&
+                    kotlin.math.abs(it.tapRect.centerX() - cand.tapRect.centerX()) < (dm.widthPixels * 0.35f).toInt()
+            }
+            if (existingIdx == -1) {
+                uniqueVideos.add(cand)
+            } else if (cand.score > uniqueVideos[existingIdx].score) {
+                uniqueVideos[existingIdx] = cand
+            }
         }
 
-        // Strongly prioritize items whose descriptions mention views/minutes/ago/hours/seconds
-        val richVideos = candidates.filter { (_, label) ->
-            val l = label.lowercase(Locale.US)
-            l.contains("view") || l.contains("minute") || l.contains("second") ||
-                l.contains("hour") || l.contains("ago") || l.contains("play ") ||
-                l.contains("short") || l.length > 28
-        }
-        val pool = if (richVideos.isNotEmpty()) richVideos else candidates
+        // Strongly prefer metadata-rich video cards when present
+        val richVideos = uniqueVideos.filter { it.score >= 4 }
+        val pool = if (richVideos.isNotEmpty()) richVideos else uniqueVideos
 
-        if (pool.isEmpty()) return null
-
-        val chosen = if (!keyword.isNullOrBlank()) {
-            val kw = keyword.lowercase(Locale.US)
-            pool.firstOrNull { (_, label) -> label.lowercase(Locale.US).contains(kw) }
-                ?: candidates.firstOrNull { (_, label) -> label.lowercase(Locale.US).contains(kw) }
+        val chosen = if (pool.isNotEmpty()) {
+            if (!keyword.isNullOrBlank()) {
+                val kw = keyword.lowercase(Locale.US)
+                pool.firstOrNull { it.label.lowercase(Locale.US).contains(kw) }
+                    ?: uniqueVideos.firstOrNull { it.label.lowercase(Locale.US).contains(kw) }
+                    ?: candidates.firstOrNull { it.label.lowercase(Locale.US).contains(kw) }
+            } else {
+                val targetIdx = ((index ?: 1) - 1).coerceIn(0, pool.lastIndex)
+                pool[targetIdx]
+            }
         } else {
-            val targetIdx = ((index ?: 1) - 1).coerceIn(0, pool.lastIndex)
-            pool[targetIdx]
-        } ?: return null
+            null
+        }
 
-        val (node, title) = chosen
-        val clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK) || tapNodeCenter(node)
-        return if (clicked) title else null
+        if (chosen != null) {
+            val r = chosen.tapRect
+            // Tap slightly toward upper-center of the card (hits thumbnail/title, avoids bottom-right 3-dot menu!)
+            val tapX = r.exactCenterX()
+            val tapY = if (r.height() > 220) {
+                r.top + (r.height() * 0.40f)
+            } else {
+                r.exactCenterY()
+            }
+            val tapped = tapPoint(tapX, tapY) || chosen.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            return if (tapped) chosen.label else null
+        }
+
+        // Visual thumbnail fallback if YouTube hid all text labels on the card
+        if (keyword.isNullOrBlank() && largeThumbnails.isNotEmpty()) {
+            val sortedThumbs = largeThumbnails.distinctBy { it.top / bandPx }.sortedBy { it.top }
+            val targetIdx = ((index ?: 1) - 1).coerceIn(0, sortedThumbs.lastIndex)
+            val r = sortedThumbs[targetIdx]
+            if (tapPoint(r.exactCenterX(), r.exactCenterY())) {
+                return "video ${targetIdx + 1}"
+            }
+        }
+
+        return null
     }
 
     fun clickNodeByText(query: String): Boolean {
@@ -284,17 +396,42 @@ class VoiceControlAccessibilityService : AccessibilityService() {
         val rect = Rect()
         node.getBoundsInScreen(rect)
         if (rect.isEmpty) return false
-        val path = Path().apply {
-            moveTo(rect.exactCenterX(), rect.exactCenterY())
+        return tapPoint(rect.exactCenterX(), rect.exactCenterY())
+    }
+
+    private fun tapPoint(x: Float, y: Float): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 55L)
+        return try {
+            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        } catch (_: Exception) {
+            false
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 60L)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    }
+
+    private fun findClickableCard(node: AccessibilityNodeInfo, screenW: Int, screenH: Int): AccessibilityNodeInfo {
+        var current: AccessibilityNodeInfo? = node
+        var hops = 0
+        var best: AccessibilityNodeInfo = node
+        val maxH = (screenH * 0.62f).toInt()
+        while (current != null && hops < 10) {
+            if (current.isClickable) {
+                val r = Rect()
+                current.getBoundsInScreen(r)
+                if (r.height() <= maxH && r.width() >= (screenW * 0.35f).toInt()) {
+                    best = current
+                }
+            }
+            current = current.parent
+            hops++
+        }
+        return best
     }
 
     private fun findClickableSelfOrParent(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         var current: AccessibilityNodeInfo? = node
         var hops = 0
-        while (current != null && hops < 5) {
+        while (current != null && hops < 8) {
             if (current.isClickable) return current
             current = current.parent
             hops++

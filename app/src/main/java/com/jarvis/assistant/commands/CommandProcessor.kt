@@ -13,13 +13,19 @@ object CommandProcessor {
         "fifth" to 5, "5th" to 5, "five" to 5, "5" to 5
     )
 
+    private val RX_WAKE_PREFIX = Regex("^(?:hey|ok|okay|hi|hello)?\\s*jarvis[,\\s]+")
+    private val RX_NORM_CLEAN = Regex("[^a-z0-9\\s:'%+\\-.]")
+    private val RX_NORM_SPACE = Regex("\\s+")
+    private val RX_SLEEP_QUICK = Regex("\\b(go sleep|go to sleep|sleep mode|jarvis sleep|pause listening|stop listening|take a nap|pause jarvis|go pause|pause mode)\\b")
+    private val RX_WAKE_QUICK = Regex("\\b(wake up|show ball|show control ball|come back|jarvis wake|unpause|resume listening)\\b")
+
     fun parse(rawInput: String): VoiceCommand {
         val original = rawInput.trim()
         val rawNorm = normalize(original)
         if (rawNorm.isEmpty()) return VoiceCommand.Unknown(original)
 
         // Allow addressing Jarvis directly before any command ("Hey Jarvis call mom")
-        val withoutWake = rawNorm.replace(Regex("^(?:hey|ok|okay|hi|hello)?\\s*jarvis[,\\s]+"), "").trim()
+        val withoutWake = rawNorm.replace(RX_WAKE_PREFIX, "").trim()
         val text = if (withoutWake.isNotEmpty() && withoutWake != rawNorm) withoutWake else rawNorm
 
         // 1. Help & Ball control
@@ -408,8 +414,8 @@ object CommandProcessor {
     private fun normalize(input: String): String {
         return input
             .lowercase(Locale.US)
-            .replace(Regex("[^a-z0-9\\s:'%+\\-.]"), " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(RX_NORM_CLEAN, " ")
+            .replace(RX_NORM_SPACE, " ")
             .trim()
     }
 
@@ -466,32 +472,40 @@ object CommandProcessor {
             }
         }
 
-        // Play visible video on YouTube menu/feed
-        if (Regex("^play\\s+(?:the\\s+)?(?:this\\s+)?video$").matches(text) ||
-            Regex("^play\\s+(?:the\\s+)?first\\s+(?:youtube\\s+)?video$").matches(text) ||
-            Regex("^open\\s+(?:the\\s+)?first\\s+video$").matches(text) ||
-            Regex("^play\\s+(?:the\\s+)?top\\s+video$").matches(text)
+        // Play visible video on YouTube menu/feed (including natural phrasing & "on screen")
+        if (Regex("^(?:play|open|watch|start)\\s+(?:a\\s+|the\\s+|this\\s+|that\\s+|top\\s+|first\\s+)?(?:youtube\\s+|visible\\s+)?(?:video|one)(?:\\s+(?:on|here|from)\\s+(?:the\\s+)?(?:screen|menu|home|feed))?$").matches(text) ||
+            Regex("^play\\s+(?:the\\s+)?first\\s+(?:youtube\\s+)?video$").containsMatchIn(text) ||
+            text in listOf("play this", "play that", "watch this", "open video", "click video", "play the video", "play visible video")
         ) {
             return VoiceCommand.PlayVisibleYouTubeVideo(index = 1)
         }
 
-        // "play second video", "play video 3", "open 2nd video"
-        Regex("^(?:play|open|watch|click)\\s+(?:the\\s+)?(first|1st|one|1|second|2nd|two|2|third|3rd|three|3|fourth|4th|four|4|fifth|5th|five|5)\\s+(?:youtube\\s+)?video$").find(text)?.let {
+        // "play second video", "play video 3", "open 2nd video", "play number 2"
+        Regex("^(?:play|open|watch|click)\\s+(?:the\\s+)?(first|1st|one|1|second|2nd|two|2|third|3rd|three|3|fourth|4th|four|4|fifth|5th|five|5)\\s+(?:youtube\\s+)?(?:video|one)$").find(text)?.let {
             val idx = ordinalMap[it.groupValues[1]] ?: 1
             return VoiceCommand.PlayVisibleYouTubeVideo(index = idx)
         }
-        Regex("^(?:play|open|watch|click)\\s+(?:the\\s+)?video\\s+(?:number\\s+)?(\\d|one|two|three|four|five)$").find(text)?.let {
+        Regex("^(?:play|open|watch|click)\\s+(?:the\\s+)?(?:video\\s+)?(?:number\\s+)?(\\d|one|two|three|four|five)$").find(text)?.let {
             val idx = ordinalMap[it.groupValues[1]] ?: it.groupValues[1].toIntOrNull() ?: 1
             return VoiceCommand.PlayVisibleYouTubeVideo(index = idx)
         }
 
         // "play video about cricket" / "play cricket video"
-        Regex("^(?:play|watch)\\s+(?:the\\s+)?video\\s+(?:called|titled|about|with)?\\s*(.+)$").find(text)?.let {
+        Regex("^(?:play|watch)\\s+(?:the\\s+)?video\\s+(?:called|titled|about|with)\\s+(.+)$").find(text)?.let {
             val kw = it.groupValues[1].trim()
-            if (kw.isNotEmpty()) return VoiceCommand.PlayVisibleYouTubeVideo(keyword = kw)
+            if (kw.isNotEmpty() && !kw.endsWith("screen")) {
+                return VoiceCommand.PlayVisibleYouTubeVideo(keyword = kw)
+            }
         }
         Regex("^(?:play|watch)\\s+(?:the\\s+)?(.+?)\\s+video$").find(text)?.let {
             val kw = it.groupValues[1].trim()
+            if (kw in listOf("this", "that", "a", "the", "visible", "current", "top", "stop", "pause", "post", "pose", "resume", "next", "previous", "last")) {
+                return if (kw in listOf("this", "that", "a", "the", "visible", "current", "top")) {
+                    VoiceCommand.PlayVisibleYouTubeVideo(index = 1)
+                } else {
+                    null
+                }
+            }
             val ordinal = ordinalMap[kw]
             return if (ordinal != null) {
                 VoiceCommand.PlayVisibleYouTubeVideo(index = ordinal)
@@ -504,22 +518,25 @@ object CommandProcessor {
     }
 
     private fun parseSwipeCommand(text: String): VoiceCommand? {
+        // Guard against volume/brightness/shutdown/power words containing "up"/"down"
+        val isHardwareWord = Regex("\\b(volume|sound|brightness|shut\\s*down|turn\\s+down|turn\\s+up|call|alarm|timer)\\b").containsMatchIn(text)
+        if (isHardwareWord) return null
+
+        val scrollWord = "(?:scroll|scall|scrol|scrawl|school)"
         return when {
-            Regex("\\b(scroll down|swipe up|move down|page down|go down|down)\\b").matches(text) ||
-                Regex("^(?:scroll|move|go)\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?down$").matches(text) ||
-                Regex("^swipe\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?up$").matches(text) ->
+            Regex("\\b($scrollWord\\s+(?:to\\s+|a\\s+bit\\s+|screen\\s+|page\\s+|the\\s+)?down|move\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?down|page\\s+down|swipe\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?up|go\\s+down)\\b").containsMatchIn(text) ||
+                text == "down" ->
                 VoiceCommand.Swipe(SwipeDirection.DOWN)
 
-            Regex("\\b(scroll up|swipe down|move up|page up|go up|up)\\b").matches(text) ||
-                Regex("^(?:scroll|move|go)\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?up$").matches(text) ||
-                Regex("^swipe\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?down$").matches(text) ->
+            Regex("\\b($scrollWord\\s+(?:to\\s+|a\\s+bit\\s+|screen\\s+|page\\s+|the\\s+)?up|move\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?up|page\\s+up|swipe\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?down|go\\s+up)\\b").containsMatchIn(text) ||
+                text == "up" ->
                 VoiceCommand.Swipe(SwipeDirection.UP)
 
-            Regex("^(?:swipe|scroll|move|go)\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?left$").matches(text) ||
+            Regex("\\b(?:swipe|scroll|move|go)\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?left\\b").containsMatchIn(text) ||
                 text in listOf("left", "next page", "page right") ->
                 VoiceCommand.Swipe(SwipeDirection.LEFT)
 
-            Regex("^(?:swipe|scroll|move|go)\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?right$").matches(text) ||
+            Regex("\\b(?:swipe|scroll|move|go)\\s+(?:the\\s+)?(?:home\\s+)?(?:screen\\s+)?right\\b").containsMatchIn(text) ||
                 text in listOf("right", "previous page", "page left") ->
                 VoiceCommand.Swipe(SwipeDirection.RIGHT)
 

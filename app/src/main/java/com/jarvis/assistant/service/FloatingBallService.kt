@@ -151,6 +151,12 @@ class FloatingBallService : Service(), VoiceCallback {
             },
             onTranslatorModeChange = { enabled ->
                 translatorMode = enabled
+                if (enabled) {
+                    showHud("Translator Mode ON (Si ↔ En)", active = true, forceShow = true)
+                    hideHud(2200L)
+                } else {
+                    hideHud(0L)
+                }
                 updateIsland(if (enabled) "SI ↔ EN TRANSLATOR" else "JARVIS READY", true)
             },
             onSpeedometerChange = { show ->
@@ -206,6 +212,7 @@ class FloatingBallService : Service(), VoiceCallback {
         )
 
         startAsForeground()
+        prefs.applyV31DefaultsIfNeeded()
         if (Settings.canDrawOverlays(this)) {
             currentMode = AssistantMode.ACTIVE
             showBall()
@@ -214,7 +221,7 @@ class FloatingBallService : Service(), VoiceCallback {
             prefs.ballRunning = true
             updateNotification()
             if (prefs.alwaysListenEnabled && hasMicPermission()) {
-                scheduleNextListen(delayMs = 450L)
+                scheduleNextListen(delayMs = 150L)
             }
         } else {
             stopSelf()
@@ -312,7 +319,7 @@ class FloatingBallService : Service(), VoiceCallback {
                 com.jarvis.assistant.util.ClapFinderManager.isActive
             ) {
                 // Wait briefly until Jarvis finishes speaking/thinking or Clap Finder stops
-                scheduleNextListen(delayMs = 550L)
+                scheduleNextListen(delayMs = 260L)
                 return@Runnable
             }
             if (!voiceManager.isListening) {
@@ -325,7 +332,7 @@ class FloatingBallService : Service(), VoiceCallback {
         handler.postDelayed(r, delayMs)
     }
 
-    private fun speakThenResume(text: String, delayAfterMs: Long = 350L) {
+    private fun speakThenResume(text: String, delayAfterMs: Long = 150L) {
         cancelScheduledListening()
         voiceManager.stopListening()
 
@@ -869,7 +876,26 @@ class FloatingBallService : Service(), VoiceCallback {
         voiceManager.startListening(continuousPassive = false)
     }
 
-    private fun showHud(text: String, active: Boolean) {
+    private fun showHud(text: String, active: Boolean, forceShow: Boolean = false) {
+        // Default clean mode: NO annoying top bars — pulse/blink the floating bubble instead!
+        // Translator Mode & critical errors pass forceShow = true so translated text stays readable.
+        if (!forceShow) {
+            if (prefs.dynamicIslandEnabled && islandView != null) {
+                updateIsland(text, active)
+                return
+            }
+            if (!prefs.responsePopupEnabled) {
+                blinkBubble(active)
+                return
+            }
+        }
+
+        // Never show TWO bars stacked at the top: temporarily update/hide island if forceShow pops up!
+        if (prefs.dynamicIslandEnabled && islandView != null && !forceShow) {
+            updateIsland(text, active)
+            return
+        }
+
         hideHudRunnable?.let { handler.removeCallbacks(it) }
         if (hudView == null) {
             val view = LayoutInflater.from(this).inflate(R.layout.overlay_voice_hud, null)
@@ -882,7 +908,7 @@ class FloatingBallService : Service(), VoiceCallback {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = dp(48)
+                y = if (islandView != null) dp(50) else dp(12)
             }
             hudText = view.findViewById(R.id.tvHudText)
             hudDot = view.findViewById(R.id.viewHudPulse)
@@ -913,6 +939,32 @@ class FloatingBallService : Service(), VoiceCallback {
             val r = Runnable { hideHud(0L) }
             hideHudRunnable = r
             handler.postDelayed(r, delayMs)
+        }
+    }
+
+    private fun blinkBubble(active: Boolean) {
+        val view = ballView ?: return
+        val ring = view.findViewById<View>(R.id.viewBallRing)
+        if (currentMode != AssistantMode.ACTIVE) return
+        handler.post {
+            ring?.setBackgroundResource(
+                if (active) R.drawable.bg_ball_ring_listening else idleRingDrawableForTheme()
+            )
+            view.animate().cancel()
+            view.animate()
+                .scaleX(if (active) 1.14f else 1.09f)
+                .scaleY(if (active) 1.14f else 1.09f)
+                .alpha(1.0f)
+                .setDuration(90L)
+                .withEndAction {
+                    view.animate()
+                        .scaleX(1.0f)
+                        .scaleY(1.0f)
+                        .alpha(prefs.ballOpacityPercent / 100f)
+                        .setDuration(140L)
+                        .start()
+                }
+                .start()
         }
     }
 
@@ -1021,6 +1073,8 @@ class FloatingBallService : Service(), VoiceCallback {
     private fun isAllowedDuringMedia(command: VoiceCommand): Boolean {
         return when (command) {
             is VoiceCommand.Media,
+            is VoiceCommand.Swipe,
+            is VoiceCommand.PlayVisibleYouTubeVideo,
             VoiceCommand.VolumeUp,
             VoiceCommand.VolumeDown,
             is VoiceCommand.SetVolumePercent,
@@ -1169,7 +1223,7 @@ class FloatingBallService : Service(), VoiceCallback {
         // Smart Media Guard: when YouTube/video is playing, silently ignore random audio!
         if (mediaPlaying && !wasManual && !addressed && !isAllowedDuringMedia(command)) {
             if (prefs.alwaysListenEnabled) {
-                scheduleNextListen(delayMs = 1200L)
+                scheduleNextListen(delayMs = 380L)
             }
             return
         }
@@ -1189,9 +1243,9 @@ class FloatingBallService : Service(), VoiceCallback {
                 panelStatusText?.text = msg
                 showHud(msg, active = false)
                 hideHud(delayMs = 2400L)
-                speakThenResume(msg, delayAfterMs = 400L)
+                speakThenResume(msg, delayAfterMs = 150L)
             } else if (prefs.alwaysListenEnabled) {
-                scheduleNextListen(delayMs = if (mediaPlaying) 1200L else 700L)
+                scheduleNextListen(delayMs = if (mediaPlaying) 380L else 160L)
             }
             return
         }
@@ -1203,16 +1257,22 @@ class FloatingBallService : Service(), VoiceCallback {
         prefs.lastResponse = result.message
 
         panelStatusText?.text = result.message
+        // Pulse the bubble crisply on every command; top bar only shows if enabled or Translator Mode
+        blinkBubble(active = result.success)
         showHud(result.message, active = false)
-        hideHud(delayMs = if (command is VoiceCommand.Media) 1400L else 2400L)
+        hideHud(delayMs = if (command is VoiceCommand.Media) 1200L else 2200L)
 
         if (result.closePanel) {
             hidePanel()
         }
 
-        val nextDelay = if (isMediaPlaying()) 1200L else 350L
+        val nextDelay = when {
+            command is VoiceCommand.Swipe || command is VoiceCommand.PlayVisibleYouTubeVideo -> 90L
+            isMediaPlaying() -> 380L
+            else -> 110L
+        }
         if (command is VoiceCommand.GoSleep || command is VoiceCommand.HideBall) {
-            speakThenResume(result.message, delayAfterMs = 500L)
+            speakThenResume(result.message, delayAfterMs = 280L)
         } else if (result.speak && !(mediaPlaying && command is VoiceCommand.Media)) {
             speakThenResume(result.message, delayAfterMs = nextDelay)
         } else if (prefs.alwaysListenEnabled) {
@@ -1223,9 +1283,9 @@ class FloatingBallService : Service(), VoiceCallback {
     override fun onRmsChanged(rmsdB: Float) {
         if (currentMode != AssistantMode.ACTIVE || isMediaPlaying()) return
         val view = ballView ?: return
-        // Map typical voice rms (-2dB..12dB) to subtle lively pulse scale (1.00..1.18)
+        // Map typical voice rms (-2dB..12dB) to lively pulse scale (1.00..1.18)
         val norm = ((rmsdB + 2f) / 14f).coerceIn(0f, 1f)
-        val targetScale = 1.0f + (norm * 0.16f)
+        val targetScale = 1.0f + (norm * 0.18f)
         view.scaleX = targetScale
         view.scaleY = targetScale
     }
@@ -1238,7 +1298,7 @@ class FloatingBallService : Service(), VoiceCallback {
             errorCode == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
             errorCode == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
         if (fatal) {
-            showHud(message, active = false)
+            showHud(message, active = false, forceShow = true)
             hideHud(delayMs = 3200L)
             panelStatusText?.text = message
             return
@@ -1253,24 +1313,24 @@ class FloatingBallService : Service(), VoiceCallback {
             return
         }
 
-        val mediaBoost = if (isMediaPlaying()) 650L else 0L
-        // Silent smart backoff for always-on continuous listening
+        val mediaBoost = if (isMediaPlaying()) 220L else 0L
+        // Fast smart backoff for always-on offline continuous listening
         val delay = when (errorCode) {
             SpeechRecognizer.ERROR_NO_MATCH,
             SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 consecutiveErrors = 0
-                (if (currentMode == AssistantMode.ACTIVE) 600L else 800L) + mediaBoost
+                (if (currentMode == AssistantMode.ACTIVE) 160L else 350L) + mediaBoost
             }
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
                 consecutiveErrors = (consecutiveErrors + 1).coerceAtMost(5)
-                1100L + (consecutiveErrors * 300L) + mediaBoost
+                350L + (consecutiveErrors * 200L) + mediaBoost
             }
             else -> {
                 consecutiveErrors = (consecutiveErrors + 1).coerceAtMost(5)
                 if (currentMode == AssistantMode.ACTIVE && consecutiveErrors == 1 && !isMediaPlaying()) {
                     panelStatusText?.text = message
                 }
-                1600L + (consecutiveErrors * 500L) + mediaBoost
+                650L + (consecutiveErrors * 300L) + mediaBoost
             }
         }
         scheduleNextListen(delayMs = delay)
@@ -1494,19 +1554,24 @@ class FloatingBallService : Service(), VoiceCallback {
 
     private fun performLiveTranslation(text: String) {
         if (prefs.geminiApiKey.isBlank()) {
-            speakThenResume("Add your Gemini API key in Settings for live translation.")
+            val msg = "Add your Gemini API key in Settings for live translation."
+            showHud(msg, active = false, forceShow = true)
+            hideHud(3000L)
+            speakThenResume(msg)
             return
         }
         aiBusy = true
         updateIsland("TRANSLATING...", true)
+        showHud("Translating...", active = true, forceShow = true)
         serviceScope.launch {
             val res = GeminiAiClient.translateSiEn(prefs.geminiApiKey, text, prefs.geminiModel)
             aiBusy = false
             val translated = res.getOrElse { it.message ?: "Translation failed." }
             prefs.lastResponse = translated
             updateIsland(if (translatorMode) "SI ↔ EN TRANSLATOR" else "JARVIS READY", true)
-            showHud(translated, false)
-            hideHud(4500L)
+            // Always show the translated text in a single clean top bar!
+            showHud(translated, active = false, forceShow = true)
+            hideHud(5500L)
             speakThenResume(translated)
         }
     }

@@ -62,7 +62,7 @@ class OfflineTtsManager(
                 result != TextToSpeech.LANG_NOT_SUPPORTED
             ) {
                 preferOfflineVoice(engine)
-                engine.setSpeechRate(1.0f)
+                engine.setSpeechRate(1.08f)
                 engine.setPitch(1.0f)
                 ready = true
             } else {

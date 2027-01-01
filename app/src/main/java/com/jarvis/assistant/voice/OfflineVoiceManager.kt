@@ -30,6 +30,8 @@ class OfflineVoiceManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
 
+    private var recognizerBusyCount = 0
+
     @Volatile
     var isListening: Boolean = false
         private set
@@ -56,20 +58,28 @@ class OfflineVoiceManager(
                 return@post
             }
 
-            stopInternal()
-
-            val recognizer = try {
-                SpeechRecognizer.createSpeechRecognizer(context)
-            } catch (e: Exception) {
-                callback.onError(
-                    SpeechRecognizer.ERROR_CLIENT,
-                    "Failed to start speech recognizer: ${e.message}"
-                )
-                return@post
+            // Reuse existing SpeechRecognizer instance to skip 300-800ms binder setup latency!
+            var recognizer = speechRecognizer
+            if (recognizer == null) {
+                recognizer = try {
+                    SpeechRecognizer.createSpeechRecognizer(context).also {
+                        it.setRecognitionListener(createListener())
+                    }
+                } catch (e: Exception) {
+                    callback.onError(
+                        SpeechRecognizer.ERROR_CLIENT,
+                        "Failed to start speech recognizer: ${e.message}"
+                    )
+                    return@post
+                }
+                speechRecognizer = recognizer
+            } else if (isListening) {
+                try {
+                    recognizer.cancel()
+                } catch (_: Exception) {
+                }
+                isListening = false
             }
-
-            speechRecognizer = recognizer
-            recognizer.setRecognitionListener(createListener())
 
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(
@@ -82,23 +92,27 @@ class OfflineVoiceManager(
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, prefs.preferOfflineSpeech)
+                // Ultra-snappy silence endpoints (~3x faster offline response!)
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
-                    if (continuousPassive) 1200L else 1500L
+                    if (continuousPassive) 650L else 520L
                 )
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
-                    if (continuousPassive) 1000L else 1200L
+                    if (continuousPassive) 500L else 380L
                 )
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 550L)
             }
 
             try {
                 isListening = true
-                recognizer.startListening(intent)
+                recognizer.let {
+                    it?.startListening(intent)
+                }
                 callback.onListeningStarted()
             } catch (e: Exception) {
                 isListening = false
+                destroyInternal()
                 callback.onError(
                     SpeechRecognizer.ERROR_CLIENT,
                     "Could not listen: ${e.message}"
@@ -108,14 +122,20 @@ class OfflineVoiceManager(
     }
 
     fun stopListening() {
-        mainHandler.post { stopInternal() }
+        mainHandler.post {
+            isListening = false
+            try {
+                speechRecognizer?.cancel()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun destroy() {
-        mainHandler.post { stopInternal() }
+        mainHandler.post { destroyInternal() }
     }
 
-    private fun stopInternal() {
+    private fun destroyInternal() {
         isListening = false
         try {
             speechRecognizer?.stopListening()
@@ -147,6 +167,15 @@ class OfflineVoiceManager(
 
         override fun onError(error: Int) {
             isListening = false
+            if (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_AUDIO) {
+                destroyInternal()
+            } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                recognizerBusyCount++
+                if (recognizerBusyCount >= 2) {
+                    recognizerBusyCount = 0
+                    destroyInternal()
+                }
+            }
             val msg = when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH -> "No speech matched."
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Listening timed out."
@@ -167,6 +196,7 @@ class OfflineVoiceManager(
 
         override fun onResults(results: Bundle?) {
             isListening = false
+            recognizerBusyCount = 0
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val best = matches?.firstOrNull()?.trim().orEmpty()
             if (best.isNotEmpty()) {

@@ -521,7 +521,12 @@ class CommandExecutor(
         val clickedTitle = service.playVisibleYouTubeVideo(cmd.index, cmd.keyword)
         return if (clickedTitle != null) {
             val shortTitle = clickedTitle.take(60)
-            CommandResult(true, "Playing $shortTitle", closePanel = true)
+            // Keep silent so Jarvis doesn't talk over the newly launched video
+            CommandResult(true, "Playing $shortTitle", speak = false, closePanel = true)
+        } else if (cmd.keyword.isNullOrBlank()) {
+            // If a video player is already open and paused, resume playback cleanly
+            DeviceControlHelper.sendMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY)
+            CommandResult(true, "Resuming video.", speak = false, closePanel = true)
         } else {
             CommandResult(false, "Could not find a matching YouTube video on the current screen.")
         }
@@ -541,7 +546,8 @@ class CommandExecutor(
             SwipeDirection.LEFT -> "Swiping left."
             SwipeDirection.RIGHT -> "Swiping right."
         }
-        return CommandResult(ok, if (ok) label else "Swipe failed.", closePanel = false)
+        // Keep swipe silent so users can chain scroll down / scroll up back-to-back instantaneously!
+        return CommandResult(ok, if (ok) label else "Swipe failed.", speak = !ok, closePanel = false)
     }
 
     private fun handleClickText(label: String): CommandResult {

@@ -176,4 +176,26 @@ class CommandProcessorTest {
         assertEquals(VoiceCommand.PcCommand("pause"), CommandProcessor.parse("pause video on pc"))
         assertEquals(VoiceCommand.PcCommand("open_app", "chrome"), CommandProcessor.parse("open chrome on pc"))
     }
+
+    @Test
+    fun testV31YouTubeAndScrollFixes() {
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.DOWN), CommandProcessor.parse("scroll down"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.DOWN), CommandProcessor.parse("scroll down please"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.DOWN), CommandProcessor.parse("scall down"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.DOWN), CommandProcessor.parse("youtube scroll down"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.UP), CommandProcessor.parse("scroll up"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.UP), CommandProcessor.parse("scall up"))
+        assertEquals(VoiceCommand.Swipe(SwipeDirection.UP), CommandProcessor.parse("scroll up a bit"))
+        assertEquals(VoiceCommand.VolumeDown, CommandProcessor.parse("volume down"))
+        assertEquals(VoiceCommand.BrightnessDown, CommandProcessor.parse("brightness down"))
+        assertEquals(VoiceCommand.PlayVisibleYouTubeVideo(index = 1), CommandProcessor.parse("play video"))
+        assertEquals(VoiceCommand.PlayVisibleYouTubeVideo(index = 1), CommandProcessor.parse("play a video"))
+        assertEquals(VoiceCommand.PlayVisibleYouTubeVideo(index = 1), CommandProcessor.parse("play that video"))
+        assertEquals(VoiceCommand.PlayVisibleYouTubeVideo(index = 1), CommandProcessor.parse("play video on screen"))
+        assertEquals(VoiceCommand.PlayVisibleYouTubeVideo(index = 1), CommandProcessor.parse("play first one"))
+        assertEquals(VoiceCommand.PlayVisibleYouTubeVideo(index = 2), CommandProcessor.parse("play second video"))
+        assertEquals(VoiceCommand.PlayVisibleYouTubeVideo(index = 3), CommandProcessor.parse("play number 3"))
+        assertEquals(VoiceCommand.PlayVisibleYouTubeVideo(keyword = "cricket"), CommandProcessor.parse("play cricket video"))
+        assertEquals(VoiceCommand.Media(MediaAction.PAUSE), CommandProcessor.parse("stop video"))
+    }
 }

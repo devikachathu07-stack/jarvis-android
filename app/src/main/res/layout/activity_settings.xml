@@ -311,9 +311,11 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="4dp" android:text="IRON MAN SUITE (v3.0.0)" android:textColor="@color/jarvis_cyan" android:textSize="11sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="2dp" android:text="IRON MAN SUITE (OPTIONAL EXTRAS)" android:textColor="@color/jarvis_cyan" android:textSize="11sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:text="Extra visual/sensor tools. Off by default for clean screen &amp; max speed. Translator Mode always shows translated text automatically." android:textColor="@color/jarvis_text_dim" android:textSize="11sp" />
 
-                <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switchDynamicIsland" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Dynamic Island top capsule" android:textColor="@color/jarvis_text" />
+                <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switchResponsePopup" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Show voice response popup bar" android:textColor="@color/jarvis_text" />
+                <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switchDynamicIsland" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Dynamic Island top capsule (JARVIS READY)" android:textColor="@color/jarvis_text" />
                 <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switchAirGestures" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Air-Wave, Shake, Flip &amp; Chop gestures" android:textColor="@color/jarvis_text" />
 
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="SECRET PASSPHRASE LOCK (OPTIONAL)" android:textColor="@color/jarvis_amber" android:textSize="11sp" android:textStyle="bold" />

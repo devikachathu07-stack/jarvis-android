@@ -85,12 +85,26 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_GUARD_MODE_ARMED, value).apply()
 
     var airGesturesEnabled: Boolean
-        get() = prefs.getBoolean(KEY_AIR_GESTURES, true)
+        get() = prefs.getBoolean(KEY_AIR_GESTURES, false)
         set(value) = prefs.edit().putBoolean(KEY_AIR_GESTURES, value).apply()
 
     var dynamicIslandEnabled: Boolean
-        get() = prefs.getBoolean(KEY_DYNAMIC_ISLAND, true)
+        get() = prefs.getBoolean(KEY_DYNAMIC_ISLAND, false)
         set(value) = prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND, value).apply()
+
+    var responsePopupEnabled: Boolean
+        get() = prefs.getBoolean(KEY_RESPONSE_POPUP, false)
+        set(value) = prefs.edit().putBoolean(KEY_RESPONSE_POPUP, value).apply()
+
+    fun applyV31DefaultsIfNeeded() {
+        if (!prefs.getBoolean(KEY_V31_CLEAN_DEFAULTS, false)) {
+            prefs.edit()
+                .putBoolean(KEY_DYNAMIC_ISLAND, false)
+                .putBoolean(KEY_RESPONSE_POPUP, false)
+                .putBoolean(KEY_V31_CLEAN_DEFAULTS, true)
+                .apply()
+        }
+    }
 
     var secretPassphrase: String
         get() = prefs.getString(KEY_SECRET_PASSPHRASE, "") ?: ""
@@ -163,6 +177,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_GUARD_MODE_ARMED = "guard_mode_armed"
         private const val KEY_AIR_GESTURES = "air_gestures_enabled"
         private const val KEY_DYNAMIC_ISLAND = "dynamic_island_enabled"
+        private const val KEY_RESPONSE_POPUP = "response_popup_enabled"
+        private const val KEY_V31_CLEAN_DEFAULTS = "v31_clean_defaults_applied"
         private const val KEY_SECRET_PASSPHRASE = "secret_passphrase"
         private const val KEY_PC_BRIDGE_URL = "pc_bridge_url"
         private const val KEY_PC_BRIDGE_PIN = "pc_bridge_pin"
